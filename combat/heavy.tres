@@ -1,0 +1,19 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://combat/weapon.gd" id="1"]
+[resource]
+script = ExtResource("1")
+title = "Шторм / MG"
+damage = 19
+rounds_per_second = 12
+reach = 80
+capacity = 70
+reload_seconds = 3
+spread_hip = 2
+spread_aim = 0.84
+spread_movement = 1.55
+spread_per_shot = 0.215
+spread_limit = 2.85
+spread_recovery = 1.55
+kick_deg = 0.58
+reserve = 280
+zoom_fov = 56

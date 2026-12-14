@@ -1,0 +1,37 @@
+[gd_scene load_steps=3 format=3]
+[ext_resource type="Script" path="res://combat/fighter.gd" id="1"]
+[sub_resource type="CapsuleShape3D" id="body"]
+radius = 0.36
+height = 1.86
+resource_local_to_scene = true
+
+[node name="Fighter" type="CharacterBody3D"]
+script = ExtResource("1")
+collision_layer = 2
+collision_mask = 3
+
+[node name="Collider" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.93, 0)
+shape = SubResource("body")
+
+[node name="Armor" type="Node3D" parent="."]
+
+[node name="Eyes" type="Node3D" parent="."]
+position = Vector3(0, 1.58, 0)
+
+[node name="Camera" type="Camera3D" parent="Eyes"]
+near = 0.03
+fov = 78.0
+
+[node name="ViewModel" type="Node3D" parent="Eyes/Camera"]
+
+[node name="Muzzle" type="Marker3D" parent="Eyes/Camera/ViewModel"]
+position = Vector3(0, 0.02, -0.48)
+
+[node name="Muzzle" type="Marker3D" parent="Armor"]
+position = Vector3(0.18, 1.29, -0.91)
+
+[node name="Agent" type="NavigationAgent3D" parent="."]
+path_desired_distance = 0.25
+target_desired_distance = 0.16
+radius = 0.4

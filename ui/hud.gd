@@ -1,0 +1,155 @@
+extends Control
+
+const B = preload("res://combat/balance.gd")
+const MINT = Color("57f5d6")
+const RED = Color("ff715b")
+const INK = Color("081622e8")
+const MUTED = Color("9ab2c3")
+@onready var game := get_parent()
+var font := ThemeDB.fallback_font
+
+func _ready():
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _process(_dt):
+	queue_redraw()
+
+func label_at(x,y,value,px := 16,tint := Color.WHITE):
+	draw_string(font,Vector2(x,y),str(value),HORIZONTAL_ALIGNMENT_LEFT,-1,px,tint)
+
+func center(y,value,px := 18,tint := Color.WHITE):
+	var width := font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+	label_at((size.x-width)/2,y,value,px,tint)
+
+func panel(x,y,w,h,tint := INK):
+	draw_rect(Rect2(x,y,w,h),tint)
+
+func _draw():
+	var u = game.active
+	var c := size/2
+	var bottom := size.y-26
+	if game.handoff > 1.4:
+		panel(0,0,size.x,size.y,Color(0.01,0.04,0.07,0.78*(game.handoff-1.4)/0.2))
+	if u.hurt>0:
+		draw_rect(Rect2(Vector2.ZERO,size),Color(1,0.12,0.07,u.hurt*0.7))
+	panel(26,24,248,39)
+	label_at(40,50,"07   /   УЗЕЛ СВЯЗИ",17,MINT)
+	panel(size.x-202,24,176,39)
+	label_at(size.x-185,50,"ПРОТИВНИКИ   %02d" % game.enemies,16,RED)
+	for i in range(4):
+		var member = game.squad[i]
+		var y := 72+62*i
+		var hue: Color = member.accent if member.alive else RED
+		panel(26,y,248,57)
+		if member == u:
+			panel(26,y,5,57,hue)
+			panel(31,y,243,57,Color(hue,0.09+0.28*game.handoff/1.6))
+		label_at(40,y+21,"%d   %s" % [i+1,member.callsign],16,hue)
+		label_at(252-font.get_string_size(str(member.hp),HORIZONTAL_ALIGNMENT_LEFT,-1,15).x,y+21,member.hp,15,hue)
+		label_at(40,y+40,member.role,13,MUTED)
+		var status: String = ["Следует","Держит","К точке","Атака"][member.order]
+		if member == u:
+			label_at(157,y+21,"ВЫ",12,hue)
+		label_at(178,y+40,status if member.alive else "ПОГИБ",13,hue)
+		panel(40,y+48,220,4,Color("374860"))
+		panel(40,y+48,220.0*member.hp/member.max_hp,4,hue)
+	if game.speech_time > 0:
+		panel(26,326,296,55)
+		label_at(40,347,game.speaker.callsign,14,game.speaker.accent)
+		label_at(40,369,game.speech,14)
+	if game.handoff > 0 and !game.finished:
+		panel(c.x-205,24,410,62)
+		center(49,u.callsign+"   /   "+u.role,19,u.accent)
+		center(72,u.weapon.title,15)
+		var local: Vector3 = u.to_local(game.origin)
+		var dir := Vector2(local.x,local.z).normalized()
+		if dir.length_squared()>0.1:
+			var tip := c+dir*72
+			for side in [-1,1]:
+				draw_line(tip,tip-dir*10+dir.orthogonal()*6*side,u.accent,3,true)
+	if !game.finished:
+		objective(u,c)
+	panel(26,bottom-82,285,82)
+	label_at(41,bottom-44,"+ %03d" % u.hp,30,RED if u.hp<=u.max_hp*0.3 else MINT)
+	label_at(148,bottom-47,u.callsign,20)
+	label_at(42,bottom-15,"Q   /   Приказ бойца · "+u.ORDERS[u.order],15,MUTED)
+	panel(size.x-296,bottom-82,270,82)
+	label_at(size.x-279,bottom-49,u.weapon.title,18,MINT)
+	label_at(size.x-279,bottom-14,"%02d  /  %03d" % [u.ammo,u.reserve],26)
+	if u.reload_left>0:
+		center(c.y+78,"Перезарядка   %.1f" % u.reload_left,17)
+	elif u.ammo == 0:
+		center(c.y+78,"R   /   Перезарядить" if u.reserve else "Нет патронов",17,RED)
+	for i in range(4):
+		var direction := Vector2.RIGHT.rotated(PI*i/2)
+		var radius: float = c.y*tan(deg_to_rad(u.spread_degrees()))/tan(deg_to_rad(u.camera.fov/2))
+		var gap := clampf(2.5+radius,4,65)
+		draw_line(c+direction*gap,c+direction*(gap+7),INK,4)
+		draw_line(c+direction*gap,c+direction*(gap+7),Color.WHITE,2)
+		if u.confirm>0:
+			direction = direction.rotated(PI/4)
+			draw_line(c+direction*10,c+direction*17,RED,3)
+	if game.finished:
+		panel(0,0,size.x,size.y,INK)
+		center(c.y-42,"07    /    УЗЕЛ СВЯЗИ",18,MUTED)
+		center(c.y+18,"ПОБЕДА" if game.mission.won else "ОТРЯД ПОГИБ",46,MINT if game.mission.won else RED)
+		center(c.y+75,"Enter   /   Начать заново")
+	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		center(c.y-62,"ЛКМ   /   Вернуться в бой",22)
+	elif game.menu:
+		panel(c.x-305,c.y-173,610,346)
+		center(c.y-133,"ПРИКАЗ   /   ВЫБРАНО %d" % game.recipients.size(),20,MINT)
+		label_at(c.x-280,c.y-96,"ПОЛУЧАТЕЛИ",14,MUTED)
+		label_at(c.x+12,c.y-96,"КОМАНДА",14,MUTED)
+		for i in range(4):
+			var member = game.squad[i]
+			var y := c.y-57+i*39
+			var selected: bool = member in game.recipients
+			if selected:
+				panel(c.x-287,y-23,264,32,Color(member.accent,0.16))
+			var check := "[+]" if selected else "[  ]"
+			var suffix := " · ВЫ" if member == u else ""
+			if !member.alive:
+				suffix = " · ПОГИБ"
+			label_at(c.x-280,y,"%s  Shift+%d   %s%s" % [check,i+1,member.callsign,suffix],16,member.accent if selected else MUTED)
+			label_at(c.x+12,y,"%d    %s" % [i+1,["Следовать за мной","Удерживать позицию","Перейти к точке","Атаковать противника"][i]],17,Color.WHITE if !game.recipients.is_empty() else MUTED)
+		label_at(c.x-280,c.y+106,"0    Весь отряд",17,MINT)
+		center(c.y+146,"Выберите получателей" if game.recipients.is_empty() else "Q   /   Закрыть",15,MUTED)
+	elif game.pending >= 0:
+		center(c.y-55,"ЛКМ   /   " + ("Укажите точку на полу" if game.pending==2 else "Укажите противника")+"     Q   /   Отмена")
+	if game.notice_time>0 and !game.finished:
+		center(113,game.notice,18,MINT)
+
+func objective(u, c: Vector2):
+	var m = game.mission
+	var to_exit: bool = m.phase==m.Phase.EXTRACT
+	var point: Vector3 = m.EXIT if to_exit else m.TERMINAL
+	var distance: float = point.distance_to(u.position)
+	var text := "ЭВАКУАЦИЯ" if to_exit else "ДОЙТИ ДО ТЕРМИНАЛА"
+	if m.phase==m.Phase.DEFEND:
+		text = ("УДЕРЖИВАТЬ ЗОНУ" if m.defended else "ВЕРНУТЬСЯ В ЗОНУ")+"   %02d с" % ceili(B.TERMINAL_TIME-m.progress)
+	elif !to_exit and distance<=B.USE_RADIUS:
+		text = "[ E ]   НАЧАТЬ ЗАГРУЗКУ"
+	var x := size.x-382
+	panel(x,73,356,106)
+	label_at(x+15,101,text,18,MINT)
+	label_at(x+15,128,"До цели   %.1f м" % distance,16)
+	var status := "ОБЩАЯ ТРЕВОГА" if m.alarm else ("ЛОКАЛЬНАЯ ТРЕВОГА" if m.local or m.runner else "ТИХО")
+	label_at(x+15,155,status,15,RED if m.alarm else MUTED)
+	if m.phase==m.Phase.DEFEND:
+		panel(x,174,356*m.progress/B.TERMINAL_TIME,5,MINT)
+	if m.runner:
+		panel(x,184,356,40)
+		label_at(x+15,210,"Остановите вызов подкрепления",17,RED)
+		panel(x,220,356*m.panel_time/B.PANEL_TIME,4,RED)
+	if m.detection>0 and !game.menu:
+		panel(c.x-75,c.y-107,150,6,INK)
+		panel(c.x-75,c.y-107,150*m.detection,6,RED if m.detection>=1 else Color("ffc352"))
+		center(c.y-117,"Обнаружен" if m.detection>=1 else "Вас замечают",16)
+	if distance>2.4:
+		var relative: Vector3 = u.to_local(point)
+		var heading := Vector2(relative.x,relative.z).normalized()
+		var tip := Vector2(x+318,128)+heading*15
+		for side in [-1,1]:
+			draw_line(tip,tip-heading*14+heading.orthogonal()*side*8,MINT,3,true)

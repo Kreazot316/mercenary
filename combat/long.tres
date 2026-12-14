@@ -1,0 +1,19 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://combat/weapon.gd" id="1"]
+[resource]
+script = ExtResource("1")
+title = "Полюс / SR"
+damage = 105
+rounds_per_second = 1.05
+reach = 150
+capacity = 6
+reload_seconds = 2.4
+spread_hip = 1.65
+spread_aim = 0.125
+spread_movement = 1.65
+spread_per_shot = 0.5
+spread_limit = 0.75
+spread_recovery = 1.55
+kick_deg = 3
+reserve = 42
+zoom_fov = 23
