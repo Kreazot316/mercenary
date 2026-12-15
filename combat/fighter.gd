@@ -12,6 +12,7 @@ var uid: String
 # Постоянный профиль из кампании (MercenaryProfile) у наёмников игрока; null у врагов.
 var profile = null
 var shots_fired := 0
+var stim_charges := 1
 var heat := 0.0
 var overheated := false
 var callsign: String
@@ -160,6 +161,17 @@ func crouch(value: bool):
 	$Collider.position.y = h/2
 	eyes.position.y = h-0.28
 	$Armor.scale.y = h/1.86
+
+func use_stim() -> bool:
+	if !alive or downed or stim_charges <= 0 or hp >= max_hp:
+		if battle != null and battle.active == self and stim_charges <= 0:
+			battle.notice = "Стимуляторов нет"
+			battle.notice_time = 1.0
+		return false
+	stim_charges -= 1
+	hp = mini(max_hp, hp + B.STIM_HEAL)
+	battle.say(self,"Стимулятор. Держусь.",false)
+	return true
 
 func reload_weapon():
 	if weapon == null:

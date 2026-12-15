@@ -74,7 +74,7 @@ func _draw():
 	panel(26,bottom-82,285,82)
 	label_at(41,bottom-44,"+ %03d" % u.hp,30,RED if u.hp<=u.max_hp*0.3 else MINT)
 	label_at(148,bottom-47,u.callsign,20)
-	label_at(42,bottom-15,"Q   /   Приказ бойца · "+u.ORDERS[u.order],15,MUTED)
+	label_at(42,bottom-15,"Q   /   Приказ бойца · "+u.ORDERS[u.order]+("   ·   G / Стимулятор x%d" % u.stim_charges if u.stim_charges > 0 else ""),15,MUTED)
 	panel(size.x-296,bottom-82,270,82)
 	label_at(size.x-279,bottom-49,u.weapon.title,18,MINT)
 	label_at(size.x-279,bottom-14,"%02d  /  %03d" % [u.ammo,u.reserve],26)

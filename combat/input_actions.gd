@@ -38,6 +38,7 @@ static func register_all() -> void:
 	_add_key("orders", KEY_Q)
 	_add_key("pause", KEY_ESCAPE)
 	_add_key("retreat", KEY_T)
+	_add_key("stim", KEY_G)
 	_add_key("fullscreen", KEY_F11)
 	_add_key("confirm", KEY_ENTER)
 	_add_key("confirm", KEY_KP_ENTER)

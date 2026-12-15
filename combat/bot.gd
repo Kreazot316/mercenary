@@ -142,6 +142,8 @@ func tick(u, dt):
 	decision -= dt
 	if u.ammo == 0:
 		u.reload_weapon()
+	if !u.faction and u.hp <= u.max_hp * 0.3 and u.stim_charges > 0:
+		u.use_stim()
 	call_delay -= dt
 	fallback -= dt
 	var mission = u.battle.mission

@@ -39,3 +39,5 @@ const DRONE_SCAN := 0.4
 const DOWNED_TIME := 60.0
 const STABILIZE_RADIUS := 2.2
 const STABILIZE_TIME := 3.0
+# Полевой стимулятор: разовый подъём здоровья на бойца за операцию.
+const STIM_HEAL := 35

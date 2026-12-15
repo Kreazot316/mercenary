@@ -307,7 +307,9 @@ func _input(event):
 		for i in range(4):
 			if event.is_action_pressed("switch_%d" % (i + 1)):
 				switch_idx = i
-		if event.is_action_pressed("retreat") and !menu and pending < 0:
+		if event.is_action_pressed("stim") and !menu and pending < 0:
+			active.use_stim()
+		elif event.is_action_pressed("retreat") and !menu and pending < 0:
 			retreat()
 		elif event.is_action_pressed("interact") and !menu and pending < 0:
 			mission.interact()
@@ -689,5 +691,9 @@ func smoke_test():
 	var roster_before: int = Campaign.roster.size()
 	assert(Campaign.buy_recruit())
 	assert(Campaign.roster.size() == roster_before + 1 and Campaign.credits == 700)
-	print("SMOKE OK / detection, noise, local report, alarm panel, hold, extraction, campaign result, civilians, world map, contracts, shop")
+	squad[1].hp = 40
+	squad[1].stim_charges = 1
+	assert(squad[1].use_stim() and squad[1].hp == 75 and squad[1].stim_charges == 0)
+	assert(!squad[1].use_stim())
+	print("SMOKE OK / detection, noise, local report, alarm panel, hold, extraction, campaign result, civilians, world map, contracts, shop, drone, stim")
 	get_tree().quit()
