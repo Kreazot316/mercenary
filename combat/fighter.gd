@@ -3,6 +3,7 @@ extends CharacterBody3D
 const S = preload("res://world/shapes.gd")
 const Weapon = preload("res://combat/weapon.gd")
 const Bot = preload("res://combat/bot.gd")
+const B = preload("res://combat/balance.gd")
 enum Order { FOLLOW, HOLD, MOVE, ATTACK }
 const ORDERS = ["Следовать", "Удерживать", "Перейти", "Атаковать"]
 
@@ -30,6 +31,10 @@ var destination := Vector3.ZERO
 var follow_point := Vector3.ZERO
 var marked: Node3D
 var alive := true
+# Боец игрока без сознания: жив, но не действует и не является целью.
+var downed := false
+var bleed_out := 0.0
+var stabilize_progress := 0.0
 var bot := Bot.new()
 var controller: RefCounted
 var battle: Node
@@ -91,6 +96,14 @@ func possess(driver: RefCounted):
 
 func _physics_process(dt):
 	if !alive or battle.finished or battle.paused:
+		return
+	if downed:
+		tick_downed(dt)
+		wish = Vector3.ZERO
+		velocity.x = 0
+		velocity.z = 0
+		velocity.y -= 22*dt
+		move_and_slide()
 		return
 	speech_delay -= dt
 	recovery_delay -= dt
@@ -192,7 +205,7 @@ func fire(direction := Vector3.FORWARD, error := 0.0) -> bool:
 	return true
 
 func take_damage(amount: int, source = null):
-	if !alive:
+	if !alive or downed:
 		return
 	var critical := max_hp*0.3
 	var was_stable := hp > critical
@@ -204,13 +217,58 @@ func take_damage(amount: int, source = null):
 		# Сразу известно направление обстрела: память боя и (для врагов) локальная тревога.
 		bot.alert_damage(self,source)
 	if hp == 0:
-		alive = false
-		collision_layer = 0
-		$Collider.set_deferred("disabled",true)
-		hide()
-		if source != null and source.faction != faction:
-			if source.profile != null:
-				source.profile.kills += 1
-			if faction == 1 and source.faction == 0:
-				battle.squad_kills += 1
-		battle.casualty(self)
+		if faction == 0:
+			go_downed()
+		else:
+			die(source)
+
+func go_downed():
+	downed = true
+	bleed_out = B.DOWNED_TIME
+	stabilize_progress = 0
+	aiming = false
+	crouch(false)
+	$Armor.rotation.x = -PI/2
+	battle.say(self,"Ранен! Нужна помощь!",true)
+	battle.downed(self)
+
+func die(source = null):
+	downed = false
+	alive = false
+	collision_layer = 0
+	$Collider.set_deferred("disabled",true)
+	hide()
+	if source != null and source.faction != faction:
+		if source.profile != null:
+			source.profile.kills += 1
+		if faction == 1 and source.faction == 0:
+			battle.squad_kills += 1
+	battle.casualty(self)
+
+# Вынесено отдельно, чтобы smoke-тест мог шагать детерминированно, без ожидания секунд.
+func tick_downed(dt):
+	bleed_out -= dt
+	if bleed_out <= 0:
+		die()
+		return
+	var helper_near := false
+	for member in battle.squad:
+		if member != self and member.alive and !member.downed and member.position.distance_to(position) < B.STABILIZE_RADIUS:
+			helper_near = true
+			break
+	stabilize_progress = stabilize_progress + dt if helper_near else 0.0
+	if stabilize_progress >= B.STABILIZE_TIME:
+		revive()
+
+func revive():
+	downed = false
+	bleed_out = 0
+	stabilize_progress = 0
+	hp = int(max_hp * 0.25)
+	$Armor.rotation.x = 0
+	order = Order.FOLLOW
+	marked = null
+	bot.reset()
+	battle.say(self,"В строю. Спасибо.",true)
+	battle.notice = callsign + " снова в строю"
+	battle.notice_time = 1.6

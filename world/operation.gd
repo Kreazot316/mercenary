@@ -86,7 +86,7 @@ func can_retreat() -> bool:
 
 func occupied(point: Vector3, radius: float) -> bool:
 	for member in game.squad:
-		if member.alive and member.position.distance_to(point) <= radius:
+		if member.alive and !member.downed and member.position.distance_to(point) <= radius:
 			return true
 	return false
 

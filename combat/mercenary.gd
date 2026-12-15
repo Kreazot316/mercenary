@@ -24,7 +24,7 @@ var kills: int = 0
 var missions: int = 0
 
 func is_deployable() -> bool:
-	return status != STATUS_DEAD
+	return status != STATUS_DEAD and status != STATUS_DOWNED
 
 func deployment_hp() -> int:
 	# Раненый выходит в бой ослабленным: долечивание — между операциями, за деньги.

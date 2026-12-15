@@ -51,7 +51,7 @@ func _draw():
 		var status: String = ["Следует","Держит","К точке","Атака"][member.order]
 		if member == u:
 			label_at(157,y+21,"ВЫ",12,hue)
-		label_at(178,y+40,status if member.alive else "ПОГИБ",13,hue)
+		label_at(178,y+40,"БЕЗ СОЗНАНИЯ" if member.downed else (status if member.alive else "ПОГИБ"),13,hue)
 		panel(40,y+48,220,4,Color("374860"))
 		panel(40,y+48,220.0*member.hp/member.max_hp,4,hue)
 	if game.speech_time > 0:
@@ -118,6 +118,8 @@ func _draw():
 			var suffix := " · ВЫ" if member == u else ""
 			if !member.alive:
 				suffix = " · ПОГИБ"
+			elif member.downed:
+				suffix = " · ЛЕЖИТ"
 			label_at(c.x-280,y,"%s  Shift+%d   %s%s" % [check,i+1,member.callsign,suffix],16,member.accent if selected else MUTED)
 		for i in range(4):
 			var y := c.y-57+i*39

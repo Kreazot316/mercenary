@@ -137,7 +137,7 @@ func end_attack(u):
 	notice_time = 1.4
 
 func select_unit(u):
-	if !u.alive or active == u or finished or paused:
+	if !u.alive or u.downed or active == u or finished or paused:
 		return
 	if active:
 		origin = active.position
@@ -169,10 +169,23 @@ func casualty(unit):
 				end_attack(member)
 	elif unit == active:
 		for member in squad:
-			if member.alive:
+			if member.alive and !member.downed:
 				select_unit(member)
 				return
-	if !active.alive:
+	if !active.alive or active.downed:
+		finished = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+# Боец без сознания: приказ с него снят, управление уходит сознательному товарищу.
+# Если сознательных не осталось — операция проиграна (finalize решит судьбу лежащих).
+func downed(unit):
+	recipients.erase(unit)
+	if unit == active:
+		for member in squad:
+			if member.alive and !member.downed:
+				select_unit(member)
+				break
+	if !active.alive or active.downed:
 		finished = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -219,6 +232,12 @@ func finalize_result():
 		result.shots_by_id[stable_id] = member.shots_fired
 		if !member.alive:
 			result.squad_lost.append(stable_id)
+		elif member.downed and result.outcome != MissionResult.OUTCOME_DEFEAT:
+			result.squad_wounded.append(stable_id)
+			if member.profile != null:
+				member.profile.status = Profile.STATUS_WOUNDED
+		elif member.downed:
+			result.squad_lost.append(stable_id)
 		elif member.profile != null and member.hp <= member.max_hp * 0.3:
 			result.squad_wounded.append(stable_id)
 			member.profile.status = Profile.STATUS_WOUNDED
@@ -232,7 +251,7 @@ func finalize_result():
 func choose_group(include_active: bool):
 	recipients.clear()
 	for member in squad:
-		if member.alive and (include_active or member != active):
+		if member.alive and !member.downed and (include_active or member != active):
 			recipients.append(member)
 
 func _input(event):
@@ -389,7 +408,7 @@ func _physics_process(dt):
 		var member = squad[i]
 		var label = target_labels[i]
 		label.hide()
-		if !member.alive or member.order != member.Order.ATTACK:
+		if !member.alive or member.downed or member.order != member.Order.ATTACK:
 			continue
 		if !is_instance_valid(member.marked) or !member.marked.alive:
 			end_attack(member)
@@ -506,6 +525,19 @@ func smoke_test():
 	first.take_damage(100)
 	select_unit(first)
 	assert(active == squad[1] and !finished)
+	# Downed: cannot be possessed; a teammate stabilizes; a second fall without help bleeds out.
+	assert(first.downed and first.alive)
+	select_unit(first)
+	assert(active == squad[1])
+	squad[1].position = first.position + Vector3(1,0,0)
+	first.tick_downed(3.5)
+	assert(!first.downed and first.alive and first.hp > 0)
+	first.take_damage(1000)
+	assert(first.downed)
+	squad[1].position = first.position + Vector3(10,0,0)
+	first.bleed_out = 0.01
+	first.tick_downed(0.02)
+	assert(!first.alive and !first.downed)
 	for i in range(8):
 		await get_tree().physics_frame
 	assert(squad[2].agent.is_target_reachable())

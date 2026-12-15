@@ -31,3 +31,7 @@ const USE_RADIUS := 2.4
 const DEFENSE_RADIUS := 5.0
 const EXIT_RADIUS := 2.8
 const PANEL_TIME := 2.0
+# Без сознания: таймер кровопотери и стабилизация товарищем рядом.
+const DOWNED_TIME := 60.0
+const STABILIZE_RADIUS := 2.2
+const STABILIZE_TIME := 3.0

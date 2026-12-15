@@ -41,11 +41,11 @@ static func assign(group: Array, center: Vector3, hold: bool, facing: Basis):
 static func follow(squad: Array, leader, facing: Basis):
 	var reserved := [leader.position]
 	for u in squad:
-		if u.alive and u != leader and u.order in [u.Order.HOLD,u.Order.MOVE]:
+		if u.alive and !u.downed and u != leader and u.order in [u.Order.HOLD,u.Order.MOVE]:
 			reserved.append(u.destination)
 	for i in range(squad.size()):
 		var u = squad[i]
-		if !u.alive or u == leader or u.order != u.Order.FOLLOW:
+		if !u.alive or u.downed or u == leader or u.order != u.Order.FOLLOW:
 			continue
 		var offset := Vector3(-2.2 if i%2==0 else 2.2,0,1.8 if i<2 else 4.1)
 		var goal: Vector3 = leader.position+facing*offset

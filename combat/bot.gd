@@ -111,7 +111,7 @@ func visible_target(u):
 	var nearest = null
 	var distance := B.ALLY_SIGHT if u.faction == 0 else B.SIGHT
 	for other in u.battle.units:
-		if !other.alive or other.faction == u.faction:
+		if !other.alive or other.downed or other.faction == u.faction:
 			continue
 		var d: float = u.global_position.distance_to(other.global_position)
 		var priority: bool = other == u.marked
@@ -149,6 +149,7 @@ func tick(u, dt):
 			state = State.SIGNAL
 			maneuver = Spacing.place(u,mission.PANEL,[])
 			recognition = 0
+			scan_timer = 0
 		walk(u,maneuver)
 		return
 	var enemy = observe(u,dt)
@@ -156,6 +157,7 @@ func tick(u, dt):
 		if state != State.FALLBACK:
 			state = State.FALLBACK
 			maneuver = Spacing.place(u,home,[])
+			scan_timer = 0
 		walk(u,maneuver)
 		return
 	if u.order == u.Order.ATTACK:
