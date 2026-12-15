@@ -115,10 +115,10 @@ func visible_target(u):
 		if !other.alive or other.downed or other.noncombatant or !Factions.hostile(u.faction, other.faction):
 			continue
 		var d: float = u.global_position.distance_to(other.global_position)
-		var priority: bool = other == u.marked
+		var priority: bool = other == u.marked or other.sensor_mark_until > u.battle.elapsed
 		if d > (45.0 if priority else distance):
 			continue
-		if d>1.3:
+		if d>1.3 and !priority:
 			var heading: Vector3 = (other.position-u.position).normalized()
 			var fov_half := deg_to_rad((B.FOV if u.faction else B.ALLY_FOV)/2)
 			if heading.dot(-u.basis.z)<cos(fov_half):

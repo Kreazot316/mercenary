@@ -18,3 +18,4 @@ kick_deg = 0.65
 reserve = 180
 zoom_fov = 51
 ammo_type = "ballistic"
+effect_id = "mark"

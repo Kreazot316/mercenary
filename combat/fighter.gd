@@ -35,6 +35,8 @@ var destination := Vector3.ZERO
 @export_range(0.5, 4.0, 0.1) var hold_radius := 2.0
 var follow_point := Vector3.ZERO
 var marked: Node3D
+# Сенсорная метка оружия с effect_id=mark: до этого времени (по battle.elapsed) цель приоритетна для союзников.
+var sensor_mark_until := -1.0
 var alive := true
 # Боец игрока без сознания: жив, но не действует и не является целью.
 var downed := false
@@ -220,6 +222,8 @@ func fire(direction := Vector3.FORWARD, error := 0.0) -> bool:
 		if victim is CharacterBody3D and is_hostile_to(victim):
 			confirm = 0.13
 			victim.take_damage(weapon.damage,self)
+			if weapon.effect_id == "mark" and faction == Factions.PLAYER:
+				victim.sensor_mark_until = battle.elapsed + 6.0
 	if controller != bot:
 		eyes.rotation.x = minf(1.48,eyes.rotation.x+deg_to_rad(weapon.kick_deg)*(0.55 if aiming else 1.0))
 	battle.effect(muzzle(),end,!hit.is_empty())

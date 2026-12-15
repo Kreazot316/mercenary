@@ -606,6 +606,13 @@ func smoke_test():
 	patrol.bot.reset()
 	patrol.take_damage(1,active)
 	assert(patrol.bot.recognition>=1 and patrol.bot.memory>0)
+	# Sensor mark (Вектор): marked target is priority for allies at extended range.
+	assert(squad[0].weapon.effect_id == "mark")
+	patrol.sensor_mark_until = elapsed + 6.0
+	squad[1].position = patrol.position + Vector3(0,0,10)
+	squad[1].rotation.y = 0
+	assert(squad[1].bot.visible_target(squad[1]) == patrol)
+	patrol.sensor_mark_until = -1.0
 	for enemy in units.slice(4):
 		enemy.take_damage(999)
 	assert(enemies==0 and !finished)
