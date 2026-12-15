@@ -363,7 +363,7 @@ func walk(u,goal: Vector3,turn := true,dt := 0.0):
 	var step: Vector3 = u.agent.get_next_path_position()-u.position
 	step.y = 0
 	var motion := Vector3.ZERO
-	var wants_progress := !u.agent.is_navigation_finished() and u.position.distance_to(route)>0.6
+	var wants_progress: bool = !u.agent.is_navigation_finished() and u.position.distance_to(route)>0.6
 	if wants_progress:
 		motion = step.normalized()
 	for ally in u.battle.units:

@@ -197,8 +197,9 @@ func objective_presentation(u: Node3D) -> Dictionary:
 func objective(u, c: Vector2):
 	var m = game.mission
 	var presentation := objective_presentation(u)
+	var point: Vector3 = presentation["point"]
 	var text: String = presentation["text"]
-	var distance: float = presentation["distance"]
+	var distance: float = point.distance_to(u.position)
 	var x := size.x-382
 	panel(x,73,356,106)
 	label_at(x+15,101,text,18,MINT)

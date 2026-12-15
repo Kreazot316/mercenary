@@ -2,6 +2,7 @@ extends Node3D
 
 const S = preload("res://world/shapes.gd")
 const Missions = preload("res://world/missions.gd")
+const B = preload("res://combat/balance.gd")
 
 const MAP_X_MIN := -20
 const MAP_X_MAX := 20
@@ -29,6 +30,7 @@ var enemy_spawns: Array[Vector3] = []
 var civilian_spawns: Array[Vector3] = []
 var patrol_points: Array[Vector3] = []
 var blocked: Array[Rect2] = []
+var sight_occluders: Array[Dictionary] = []
 var protected_paths: Array[Rect2] = []
 var _nav_vertices := PackedVector3Array()
 var _nav_vertex_ids: Dictionary = {}
@@ -53,7 +55,9 @@ func solid(pos: Vector3,size: Vector3,color: Color) -> StaticBody3D:
 func block(x: float, z: float, w: float, d: float, h: float, yaw := 0.0) -> void:
 	var half_x := absf(cos(yaw))*w*0.5+absf(sin(yaw))*d*0.5
 	var half_z := absf(sin(yaw))*w*0.5+absf(cos(yaw))*d*0.5
-	blocked.append(Rect2(Vector2(x-half_x,z-half_z),Vector2(half_x*2,half_z*2)))
+	var rect := Rect2(Vector2(x-half_x,z-half_z),Vector2(half_x*2,half_z*2))
+	blocked.append(rect)
+	sight_occluders.append({"rect": rect, "height": h})
 	var wall := solid(Vector3(x,h*0.5,z),Vector3(w,h,d),Color("44545d"))
 	wall.rotation.y = yaw
 	S.box(wall,Vector3(0,h*0.5-0.16,0),Vector3(w+0.12,0.12,d+0.12),Color("829398"))
@@ -172,7 +176,7 @@ func _platform_allowed(side: int, center_z: float) -> bool:
 	return true
 
 func _build_platform(side: int, center_z: float) -> void:
-	var height := [2.0,2.4,2.8][rng.randi_range(0,2)]
+	var height: float = float([2.0,2.4,2.8][rng.randi_range(0,2)])
 	var center_x := float(side)*PLATFORM_CENTER_OFFSET_X
 	var deck_x_min := center_x-PLATFORM_WIDTH*0.5
 	var deck_x_max := center_x+PLATFORM_WIDTH*0.5
@@ -189,7 +193,7 @@ func _build_platform(side: int, center_z: float) -> void:
 	S.box(deck,Vector3(0,height*0.5-0.28,0),Vector3(PLATFORM_WIDTH*0.72,0.08,PLATFORM_DEPTH*0.72),Color("40515d"))
 	var slope := atan(height/(top_x-bottom_x))
 	var ramp_center_x := (top_x+bottom_x)*0.5
-	var ramp_center_y := (height-PLATFORM_THICKNESS*cos(slope))*0.5
+	var ramp_center_y: float = (height-PLATFORM_THICKNESS*cos(slope))*0.5
 	var sloped_length := sqrt(PLATFORM_RAMP_LENGTH*PLATFORM_RAMP_LENGTH+height*height)
 	var ramp_size := Vector3(sloped_length,PLATFORM_THICKNESS,PLATFORM_DEPTH)
 	var ramp_body := StaticBody3D.new()
@@ -334,6 +338,40 @@ func _critical_routes_connected() -> bool:
 func _planar_distance(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x-b.x,a.z-b.z).length()
 
+func _segment_intersects_rect(start: Vector2, finish: Vector2, rect: Rect2) -> bool:
+	if rect.has_point(start) or rect.has_point(finish):
+		return true
+	var corners: Array[Vector2] = [
+		rect.position,
+		Vector2(rect.end.x,rect.position.y),
+		rect.end,
+		Vector2(rect.position.x,rect.end.y),
+	]
+	for index in range(corners.size()):
+		if Geometry2D.segment_intersects_segment(start,finish,corners[index],corners[(index+1)%corners.size()]) != null:
+			return true
+	return false
+
+func _has_start_sightline(from: Vector3, to: Vector3) -> bool:
+	if _planar_distance(from,to)>B.SIGHT:
+		return false
+	var start := Vector2(from.x,from.z)
+	var finish := Vector2(to.x,to.z)
+	for occluder in sight_occluders:
+		if float(occluder["height"])<=1.58:
+			continue
+		var rect: Rect2 = occluder["rect"]
+		var safe_rect: Rect2 = rect.grow(-0.35)
+		if _segment_intersects_rect(start,finish,safe_rect):
+			return false
+	return true
+
+func _spawn_hidden_from_initial_squad(point: Vector3) -> bool:
+	for player_spawn in PLAYER_SPAWNS:
+		if _has_start_sightline(player_spawn,point):
+			return false
+	return true
+
 func _is_near_key_point(point: Vector3, radius: float, include_spawns := false) -> bool:
 	var key_points: Array[Vector3] = [definition.exit_point,definition.objective_point]
 	if definition.panel_enabled:
@@ -360,6 +398,8 @@ func _choose_enemy_spawns() -> void:
 				continue
 			if _planar_distance(point,definition.objective_point)>24.0:
 				continue
+			if !_spawn_hidden_from_initial_squad(point):
+				continue
 			candidates.append(point)
 	while enemy_spawns.size()<12 and !candidates.is_empty():
 		var index := rng.randi_range(0,candidates.size()-1)
@@ -381,6 +421,8 @@ func _choose_enemy_spawns() -> void:
 				if !_cell_is_clear(x,z) or _is_near_key_point(fallback,5.0,true):
 					continue
 				if _planar_distance(fallback,definition.objective_point)>24.0 or !ground_route_exists(fallback,definition.exit_point):
+					continue
+				if !_spawn_hidden_from_initial_squad(fallback):
 					continue
 				var separated := true
 				for other in enemy_spawns:

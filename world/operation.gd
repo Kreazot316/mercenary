@@ -123,7 +123,7 @@ func _ready():
 		exit_marker.text = "ЭВАКУАЦИЯ СВЯЗИСТА"
 	panel_marker.text = "ПАНЕЛЬ ТРЕВОГИ"
 	intel_marker.text = "ДАННЫЕ   /   +%d кр." % definition.intel_reward
-	var objective_radius := definition.defense_radius if definition.objective_type in [Definition.TYPE_HOLD,Definition.TYPE_SABOTAGE] else B.USE_RADIUS
+	var objective_radius: float = definition.defense_radius if definition.objective_type in [Definition.TYPE_HOLD,Definition.TYPE_SABOTAGE] else B.USE_RADIUS
 	for center_radius in [[exit_point,B.EXIT_RADIUS],[objective_point,objective_radius]]:
 		var center: Vector3 = center_radius[0]
 		var radius: float = center_radius[1]

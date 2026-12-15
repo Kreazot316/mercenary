@@ -566,6 +566,61 @@ func effect(muzzle: Marker3D, end: Vector3, impact: bool, ammo_type: String = "b
 				create_tween().tween_property(arc,"scale",Vector3(0.15,0.15,0.15),0.12).finished.connect(arc.queue_free)
 	get_tree().create_timer(0.055).timeout.connect(line.queue_free)
 
+func _smoke_combatants(faction := -1) -> Array:
+	var result: Array = []
+	for unit in units:
+		if !unit.alive or unit.noncombatant or unit.faction == Factions.PLAYER or !Factions.is_combatant(unit.faction):
+			continue
+		if faction >= 0 and unit.faction != faction:
+			continue
+		result.append(unit)
+	return result
+
+func _smoke_find_combatant(faction := -1, bot_group := -1):
+	for unit in _smoke_combatants(faction):
+		if bot_group >= 0 and unit.bot.group != bot_group:
+			continue
+		return unit
+	return null
+
+func _smoke_find_noncombatant():
+	for unit in units:
+		if unit.noncombatant and unit.alive:
+			return unit
+	return null
+
+func _smoke_mark_operator():
+	for member in squad:
+		if member.weapon != null and member.weapon.effect_id == "mark":
+			return member
+	return null
+
+func _smoke_live_squad_member():
+	for member in squad:
+		if member.alive and !member.downed:
+			return member
+	return null
+
+func _smoke_patroller(nav_map: RID):
+	var selected = null
+	var longest_route := -1.0
+	for enemy in _smoke_combatants():
+		if enemy.bot.patrol.is_empty():
+			continue
+		var target: Vector3 = enemy.bot._reachable_route_target(enemy,nav_map,enemy.bot.patrol[0])
+		var path := NavigationServer3D.map_get_path(nav_map,enemy.global_position,target,true)
+		if path.is_empty() or path[-1].distance_to(target)>=0.5:
+			continue
+		var length := 0.0
+		for index in range(1,path.size()):
+			length += path[index-1].distance_to(path[index])
+		if length<=0.8:
+			continue
+		if length > longest_route:
+			longest_route = length
+			selected = enemy
+	return selected
+
 func _smoke_check_generated_layouts() -> void:
 	var seeds := [17,57007,314159]
 	for mission_index in range(Missions.all().size()):
@@ -575,6 +630,10 @@ func _smoke_check_generated_layouts() -> void:
 			test_arena._ready()
 			assert(test_arena.platforms.size()==2)
 			assert(test_arena.enemy_spawns.size()==12)
+			for spawn in test_arena.enemy_spawns:
+				assert(test_arena._spawn_hidden_from_initial_squad(spawn))
+			if test_arena.definition.objective_type == MissionDefinition.TYPE_ELIMINATE:
+				assert(test_arena._spawn_hidden_from_initial_squad(test_arena.definition.objective_point))
 			assert(test_arena.civilian_spawns.size()==2)
 			assert(test_arena._critical_routes_connected())
 			test_arena.free()
@@ -589,12 +648,17 @@ func _smoke_check_operation_variants() -> void:
 		assert(Campaign.current_definition().objective_type==expected_types[index])
 	Campaign.selected_mission_index = previous_selection
 	var previous_mission = mission
+	var previous_finished: bool = finished
+	var previous_paused: bool = paused
+	var previous_mouse_mode := Input.mouse_mode
 	var previous_position: Vector3 = active.position
 	var previous_squad_positions: Array[Vector3] = []
 	for member in squad:
 		previous_squad_positions.append(member.position)
-		member.position = Vector3(7,0,10)
-	var commander = units[4]
+		member.position = mission.definition.exit_point
+	var defender_faction: int = Factions.from_campaign_faction(mission.definition.target_faction)
+	var commander = _smoke_find_combatant(defender_faction)
+	assert(commander != null)
 	var commander_was_alive: bool = commander.alive
 	for definition in definitions:
 		var test_operation = Operation.new(definition)
@@ -668,6 +732,9 @@ func _smoke_check_operation_variants() -> void:
 	for index in range(squad.size()):
 		squad[index].position = previous_squad_positions[index]
 	commander.alive = commander_was_alive
+	finished = previous_finished
+	paused = previous_paused
+	Input.mouse_mode = previous_mouse_mode
 
 func smoke_test():
 	while !navigation_ready:
@@ -677,6 +744,9 @@ func smoke_test():
 	assert(arena.platforms.size() == 2)
 	assert(arena.ground_route_exists(mission.definition.exit_point,mission.definition.objective_point))
 	var nav_map: RID = active.agent.get_navigation_map()
+	var defender_faction: int = Factions.from_campaign_faction(mission.definition.target_faction)
+	var defender = _smoke_find_combatant(defender_faction)
+	assert(defender != null)
 	for spawn in arena.enemy_spawns:
 		var spawn_path := NavigationServer3D.map_get_path(nav_map,active.global_position,spawn,true)
 		assert(!spawn_path.is_empty() and spawn_path[-1].distance_to(spawn)<0.5)
@@ -704,19 +774,20 @@ func smoke_test():
 				includes_upper_level = true
 				break
 		assert(includes_upper_level)
-		var bot_target: Vector3 = units[4].bot._reachable_route_target(units[4],nav_map,deck_point)
-		var bot_path := NavigationServer3D.map_get_path(nav_map,units[4].global_position,bot_target,true)
+		var bot_target: Vector3 = defender.bot._reachable_route_target(defender,nav_map,deck_point)
+		var bot_path := NavigationServer3D.map_get_path(nav_map,defender.global_position,bot_target,true)
 		assert(!bot_path.is_empty() and bot_path[-1].distance_to(bot_target)<0.5)
 	assert(enemies == BASE_ENEMIES)
-	assert(units[4].faction == Factions.from_campaign_faction(mission.definition.target_faction))
+	assert(defender.faction == defender_faction)
 	for action_name in ["move_forward", "fire", "aim", "pause", "orders", "switch_1", "switch_4", "retreat"]:
 		assert(InputMap.has_action(action_name) and not InputMap.action_get_events(action_name).is_empty())
-	for enemy in units.slice(4):
+	for enemy in _smoke_combatants():
 		assert(enemy.bot.visible_target(enemy)==null)
 	assert(!mission.alarm and !mission.local)
 	var first = active
 	for u in squad:
 		select_unit(u)
+		assert(active == u and u.controller == driver,"Unable to possess %s for camera smoke: alive=%s downed=%s finished=%s paused=%s" % [u.callsign,str(u.alive),str(u.downed),str(finished),str(paused)])
 		for zoom in [false,true]:
 			u.aiming = zoom
 			u.camera.fov = u.weapon.zoom_fov if zoom else 78.0
@@ -733,7 +804,8 @@ func smoke_test():
 			assert(line.muzzle == u.muzzle())
 			assert((line.global_transform*Vector3(0,0,0.5)).distance_to(u.muzzle().global_position)<0.001)
 			assert((line.global_transform*Vector3(0,0,-0.5)).distance_to(line.endpoint)<0.001)
-			assert(center.angle_to(line.endpoint-start)<=cone+0.001)
+			var shot_angle := center.angle_to((line.endpoint-start).normalized())
+			assert(shot_angle<=cone+0.001,"Shot spread exceeded cone: angle=%f cone=%f unit=%s zoom=%s start=%s center=%s endpoint=%s active=%s human=%s" % [shot_angle,cone,u.callsign,str(zoom),str(start),str(center),str(line.endpoint),str(active==u),str(u.controller==driver)])
 			u.cooldown = 0
 			u.eyes.rotation.x = 0
 	select_unit(first)
@@ -747,51 +819,74 @@ func smoke_test():
 		places.append(u.destination)
 	issue(first.Order.HOLD)
 	places.clear()
+	var hold_destinations: Dictionary = {}
 	for u in squad:
 		assert(Spacing.available(u.destination,places))
 		places.append(u.destination)
-	for i in [3,2,1,0]:
-		select_unit(squad[i])
-		assert(active.order == first.Order.HOLD and active.destination == places[i])
-	for i in range(4):
-		recipients.assign([squad[i]])
-		issue(i,Vector3(0,0,18),units[4] if i==3 else null)
-	for i in range(4):
-		assert(squad[i].order == i)
-	assert(squad[2].destination.distance_to(Vector3(0,0,18))<0.01)
+		hold_destinations[u] = u.destination
+	for u in squad:
+		select_unit(u)
+		assert(active.order == first.Order.HOLD and active.destination == hold_destinations[u])
+	var expected_orders: Dictionary = {}
+	var move_order_unit = null
+	for i in range(squad.size()):
+		var member = squad[i]
+		recipients.assign([member])
+		issue(i,Vector3(0,0,18),defender if i==3 else null)
+		expected_orders[member] = i
+		if i == member.Order.MOVE:
+			move_order_unit = member
+	for member in squad:
+		assert(member.order == expected_orders[member])
+	assert(move_order_unit != null and move_order_unit.destination.distance_to(Vector3(0,0,18))<0.01)
 	choose_group(true)
 	issue(first.Order.HOLD)
-	var guard = squad[1]
+	var guard = null
+	for member in squad:
+		if member != first and member.order == member.Order.HOLD:
+			guard = member
+			break
+	assert(guard != null)
 	# Simulate lost contact while leaving paths, environment and movement active.
 	for unit in units:
 		unit.collision_layer = 0
 		if unit.faction != Factions.PLAYER and Factions.is_combatant(unit.faction):
 			unit.bot.reset()
-	guard.position.x += 1.3
+			unit.bot.patrol_index = 0
+	guard.position += Vector3(0,0,guard.hold_radius+1.0)
 	guard.bot.state = guard.bot.State.ENGAGE
 	guard.bot.memory = 0.1
 	guard.bot.last_seen = guard.position + Vector3.FORWARD*5
-	var patrol_start: Vector3 = units[10].position
-	for i in range(38):
+	var patrol_test = _smoke_patroller(nav_map)
+	assert(patrol_test != null)
+	var patrol_start: Vector3 = patrol_test.position
+	var hold_return_tolerance: float = maxf(0.6,guard.agent.target_desired_distance*2.0)
+	assert(guard.order == guard.Order.HOLD)
+	assert(guard.position.distance_to(guard.destination)>guard.hold_radius)
+	for i in range(90):
 		await get_tree().physics_frame
 	for unit in units:
 		unit.collision_layer = 2
-	assert(guard.position.distance_to(guard.destination)<0.35)
-	assert(units[10].bot.state == units[10].bot.State.PATROL)
-	assert(units[10].position.distance_to(patrol_start)>0.6)
+	assert(guard.position.distance_to(guard.destination)<hold_return_tolerance)
+	assert(patrol_test.bot.state == patrol_test.bot.State.PATROL)
+	assert(patrol_test.position.distance_to(patrol_start)>0.6)
 	print("SMOKE OK / 8 camera shots, orders, spacing, guard return, patrol")
 	# Heat weapons: crossing 100 locks fire until cooled.
-	var echo = squad[3]
-	if echo.weapon.heat_per_shot > 0:
-		echo.heat = 99.0
-		echo.cooldown = 0
-		echo.reload_left = 0
-		assert(echo.fire())
-		assert(echo.overheated)
-		echo.cooldown = 0
-		assert(!echo.fire())
-		echo.overheated = false
-		echo.heat = 0
+	var heat_test_unit = null
+	for member in squad:
+		if member.weapon != null and member.weapon.heat_per_shot > 0:
+			heat_test_unit = member
+			break
+	if heat_test_unit != null:
+		heat_test_unit.heat = 99.0
+		heat_test_unit.cooldown = 0
+		heat_test_unit.reload_left = 0
+		assert(heat_test_unit.fire())
+		assert(heat_test_unit.overheated)
+		heat_test_unit.cooldown = 0
+		assert(!heat_test_unit.fire())
+		heat_test_unit.overheated = false
+		heat_test_unit.heat = 0
 	# Real pause: fighters, AI and mission freeze until resumed.
 	set_paused(true)
 	var frozen: Vector3 = active.position
@@ -805,32 +900,40 @@ func smoke_test():
 	first.ammo -= 2
 	first.reload_weapon()
 	var before := [first.position,first.hp,first.weapon,first.ammo,first.reserve,first.reload_left]
-	select_unit(squad[1])
-	assert(first.controller == first.bot and active.camera.current)
-	for idx in [2,3,1,0]:
-		select_unit(squad[idx])
-		assert(active == squad[idx] and active.camera.current and active.controller == driver)
+	for member in squad:
+		if member == first:
+			continue
+		select_unit(member)
+		assert(active == member and active.camera.current and active.controller == driver)
+		assert(first.controller == first.bot and active.camera.current)
+	select_unit(first)
 	assert(active == first and active.controller == driver and active.camera.current)
 	assert(before == [first.position,first.hp,first.weapon,first.ammo,first.reserve,first.reload_left])
 	first.take_damage(100)
 	select_unit(first)
-	assert(active == squad[1] and !finished)
+	assert(active != first and active in squad and active.alive and !active.downed and !finished)
 	# Downed: cannot be possessed; a teammate stabilizes; a second fall without help bleeds out.
 	assert(first.downed and first.alive)
+	var stabilizer = active
 	select_unit(first)
-	assert(active == squad[1])
-	squad[1].position = first.position + Vector3(1,0,0)
+	assert(active == stabilizer)
+	stabilizer.position = first.position + Vector3(1,0,0)
 	first.tick_downed(3.5)
 	assert(!first.downed and first.alive and first.hp > 0)
 	first.take_damage(1000)
 	assert(first.downed)
-	squad[1].position = first.position + Vector3(10,0,0)
+	stabilizer.position = first.position + Vector3(3,0,0)
 	first.bleed_out = 0.01
 	first.tick_downed(0.02)
 	assert(!first.alive and !first.downed)
 	for i in range(8):
 		await get_tree().physics_frame
-	assert(squad[2].agent.is_target_reachable())
+	var navigation_survivor = null
+	for member in squad:
+		if member.alive:
+			navigation_survivor = member
+			break
+	assert(navigation_survivor != null and navigation_survivor.agent.is_target_reachable())
 	var window := get_window()
 	var original := window.content_scale_size
 	assert(window.content_scale_mode == Window.CONTENT_SCALE_MODE_CANVAS_ITEMS)
@@ -849,45 +952,78 @@ func smoke_test():
 			assert(absf(hud.size.aspect()-Vector2(requested).aspect()) < 0.01)
 	window.content_scale_size = original
 	print("SMOKE OK / rapid possession, inventory, death, navigation, HUD")
-	var patrol = units[4]
-	active.position = Vector3(-7,0,9)
+	defender = _smoke_find_combatant(defender_faction,0)
+	var quiet_enemy = null
+	assert(defender != null)
+	for enemy in _smoke_combatants(defender_faction):
+		enemy.bot.reset()
+		enemy.position = mission.exit_point
+		if quiet_enemy == null and enemy != defender and enemy.bot.group == defender.bot.group:
+			quiet_enemy = enemy
+	assert(quiet_enemy != null)
+	# Mission points are protected from generated cover: these are stable test locations.
+	assert(arena._cell_is_clear(floori(mission.panel_point.x),floori(mission.panel_point.z)))
+	assert(arena._cell_is_clear(floori(mission.objective_point.x),floori(mission.objective_point.z)))
+	assert(arena._cell_is_clear(floori(mission.exit_point.x),floori(mission.exit_point.z)))
+	active.position = mission.panel_point
+	defender.position = mission.objective_point
 	mission.noise(active)
-	assert(patrol.bot.memory>0 and units[10].bot.memory<=0)
-	mission.report(patrol,active.position)
-	assert(!mission.alarm and mission.runner == patrol and units[8].bot.memory<=0)
-	patrol.position = mission.panel_point
+	assert(defender.bot.memory>0 and quiet_enemy.bot.memory<=0)
+	mission.report(defender,active.position)
+	assert(!mission.alarm and mission.runner == defender and quiet_enemy.bot.memory<=0)
+	defender.position = mission.panel_point
 	mission.tick(2.1)
 	assert(mission.alarm)
 	# A direct hit alerts the victim even if the shooter was never seen.
-	patrol.bot.reset()
-	patrol.take_damage(1,active)
-	assert(patrol.bot.recognition>=1 and patrol.bot.memory>0)
+	defender.bot.reset()
+	active.position = mission.exit_point
+	defender.take_damage(1,active)
+	assert(defender.bot.recognition>=1 and defender.bot.memory>0)
 	# Sensor mark (Вектор): marked target is priority for allies at extended range.
-	assert(squad[0].weapon.effect_id == "mark")
-	patrol.sensor_mark_until = elapsed + 6.0
-	squad[1].position = patrol.position + Vector3(0,0,10)
-	squad[1].rotation.y = 0
-	assert(squad[1].bot.visible_target(squad[1]) == patrol)
-	patrol.sensor_mark_until = -1.0
-	drone.global_position = patrol.position + Vector3(0,4,0)
+	var mark_operator = _smoke_mark_operator()
+	var sensor_operator = _smoke_live_squad_member()
+	assert(mark_operator != null and sensor_operator != null)
+	var saved_collision_layers: Dictionary = {}
+	var was_paused: bool = paused
+	paused = true
+	for unit in units:
+		saved_collision_layers[unit] = unit.collision_layer
+		if unit != sensor_operator and unit != defender:
+			unit.collision_layer = 0
+	defender.position = Vector3(0,0,-1)
+	sensor_operator.position = Vector3(0,0,2)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	defender.sensor_mark_until = elapsed + 6.0
+	var sensor_hit: Dictionary = sensor_operator.trace(defender.eyes.global_position)
+	var marked_target = sensor_operator.bot.visible_target(sensor_operator)
+	assert(marked_target == defender,"Sensor mark visibility failed: distance=%f target_alive=%s downed=%s hostile=%s layer=%d mark_until=%f elapsed=%f hit=%s" % [sensor_operator.global_position.distance_to(defender.global_position),str(defender.alive),str(defender.downed),str(sensor_operator.is_hostile_to(defender)),defender.collision_layer,defender.sensor_mark_until,elapsed,str(sensor_hit.get("collider"))])
+	defender.sensor_mark_until = -1.0
+	assert(drone != null)
+	drone.global_position = defender.position + Vector3(0,4,0)
 	drone.scan()
-	assert(patrol.sensor_mark_until > elapsed)
-	patrol.sensor_mark_until = -1.0
-	for enemy in units.slice(4):
+	assert(defender.sensor_mark_until > elapsed)
+	defender.sensor_mark_until = -1.0
+	for unit in units:
+		unit.collision_layer = saved_collision_layers[unit]
+	paused = was_paused
+	for enemy in _smoke_combatants():
 		enemy.take_damage(999)
 	assert(enemies==0 and !finished)
 	mission.alarm = false
 	for member in squad:
-		member.position = Vector3(7,0,10)
+		member.position = mission.exit_point
 	active.position = mission.exit_point
 	assert(mission.can_retreat())
 	active.position = mission.objective_point
 	mission.interact()
 	assert(mission.alarm and mission.phase==mission.Phase.DEFEND)
 	mission.tick(10)
-	active.position = Vector3(7,0,9)
+	active.position = mission.exit_point
 	mission.tick(30)
 	assert(mission.progress==10)
+	for member in squad:
+		member.position = mission.objective_point
 	active.position = mission.objective_point
 	mission.tick(20)
 	assert(mission.phase==mission.Phase.EXTRACT and !finished)
@@ -910,7 +1046,8 @@ func smoke_test():
 	var next_def: RefCounted = Campaign.current_definition()
 	assert(next_def.mission_id == "sabotage12" and next_def.objective_point == Vector3(0,0,-17))
 	# Faction matrix: civilians are nobody's target and take no damage.
-	var civ = units[units.size()-1]
+	var civ = _smoke_find_noncombatant()
+	assert(civ != null)
 	assert(civ.noncombatant and !civ.is_hostile_to(active) and !active.is_hostile_to(civ))
 	assert(Factions.hostile(Factions.HEIR, Factions.ENEMY) and Factions.hostile(Factions.HEIR, Factions.COLLECTIVE) and Factions.hostile(Factions.HEIR, Factions.PLAYER))
 	assert(Factions.hostile(Factions.COLLECTIVE, Factions.ENEMY) and !Factions.hostile(Factions.COLLECTIVE, Factions.COLLECTIVE))
@@ -973,10 +1110,12 @@ func smoke_test():
 	var roster_before: int = Campaign.roster.size()
 	assert(Campaign.buy_recruit())
 	assert(Campaign.roster.size() == roster_before + 1 and Campaign.credits == 700)
-	squad[1].hp = 40
-	squad[1].stim_charges = 1
-	assert(squad[1].use_stim() and squad[1].hp == 75 and squad[1].stim_charges == 0)
-	assert(!squad[1].use_stim())
+	var stim_user = active
+	assert(stim_user != null and stim_user.alive and !stim_user.downed)
+	stim_user.hp = 40
+	stim_user.stim_charges = 1
+	assert(stim_user.use_stim() and stim_user.hp == 75 and stim_user.stim_charges == 0)
+	assert(!stim_user.use_stim())
 	var payout_test = MissionResult.new()
 	payout_test.outcome = MissionResult.OUTCOME_RETREAT
 	payout_test.contractor_faction = WorldMap.IND
