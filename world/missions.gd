@@ -23,6 +23,7 @@ static func relay07() -> RefCounted:
 	d.intel_point = Vector3(-15, 0, 12)
 	d.intel_reward = 250
 	d.contractor_faction = 0
+	d.target_faction = 2
 	return d
 
 static func sabotage() -> RefCounted:
@@ -45,6 +46,7 @@ static func sabotage() -> RefCounted:
 	d.intel_point = Vector3(15, 0, -8)
 	d.intel_reward = 300
 	d.contractor_faction = 0
+	d.target_faction = 1
 	return d
 
 static func all() -> Array:

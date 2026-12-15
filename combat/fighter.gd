@@ -80,6 +80,17 @@ func setup(game, index: int, title: String, team: int, gear):
 	S.box($Armor,Vector3(0,1.66,-0.22),Vector3(0.27,0.075,0.035),Color("c6f5f2"),true)
 	S.box($Armor,Vector3(0,1.2,-0.215),Vector3(0.23,0.1,0.025),paint,true)
 	S.box($Armor,Vector3(0,0.94,-0.215),Vector3(0.34,0.045,0.025),Color("607989"))
+	match faction:
+		Factions.ENEMY:
+			S.box($Armor,Vector3(0,0.99,-0.24),Vector3(0.26,0.055,0.035),paint,true)
+		Factions.COLLECTIVE:
+			for stripe in [-1,1]:
+				S.box($Armor,Vector3(stripe*0.09,1.03,-0.24),Vector3(0.045,0.22,0.035),paint,true)
+		Factions.HEIR:
+			var crest_left := S.box($Armor,Vector3(-0.06,1.03,-0.24),Vector3(0.05,0.25,0.035),paint,true)
+			var crest_right := S.box($Armor,Vector3(0.06,1.03,-0.24),Vector3(0.05,0.25,0.035),paint,true)
+			crest_left.rotation.z = -0.38
+			crest_right.rotation.z = 0.38
 	for side in [-1,1]:
 		S.box($Armor,Vector3(side*0.17,0.4,0),Vector3(0.24,0.8,0.29),black)
 		S.box($Armor,Vector3(side*0.35,1.19,-0.13),Vector3(0.16,0.25,0.52),paint)

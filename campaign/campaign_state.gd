@@ -36,8 +36,9 @@ var missions_done: int = 0
 var mission_index: int = 0
 # Выбор брифинга на следующую операцию; -1 = идти по прогрессии побед.
 var selected_mission_index: int = -1
-# Территория выбранного контракта; -1 означает стандартную область операции.
+# Цель и заказчик выбранного контракта; -1 означает стандартную операцию.
 var selected_contract_territory: int = -1
+var selected_contractor_faction: int = -1
 var next_recruit: int = 1
 # Отношение трёх сил к компании (от -100 до +100); влияет на контрактные выплаты.
 var reputation: Dictionary = {}
@@ -57,6 +58,7 @@ func reset_campaign() -> void:
 	mission_index = 0
 	selected_mission_index = -1
 	selected_contract_territory = -1
+	selected_contractor_faction = -1
 	next_recruit = 1
 	reputation = {WorldMap.IND: 0, WorldMap.COLLECTIVE: 0, WorldMap.HEIR: 0}
 	world_map = WorldMap.new()
@@ -80,10 +82,15 @@ func _change_reputation(faction_id: int, amount: int, changes: Dictionary) -> vo
 func battle_mission_index() -> int:
 	return selected_mission_index if selected_mission_index >= 0 else mission_index
 
+## Привязывает выбранный контракт к территории, заказчику и её фактическому гарнизону.
 func current_definition() -> RefCounted:
 	var definition = Missions.by_index(battle_mission_index())
-	if selected_contract_territory >= 0:
-		definition.set("territory_id", selected_contract_territory)
+	if selected_contract_territory >= 0 and selected_contract_territory < WorldMap.COUNT:
+		definition.territory_id = selected_contract_territory
+		if selected_contractor_faction in [WorldMap.IND, WorldMap.COLLECTIVE, WorldMap.HEIR]:
+			definition.contractor_faction = selected_contractor_faction
+	if definition.territory_id >= 0 and definition.territory_id < WorldMap.COUNT:
+		definition.target_faction = world_map.controller_of(definition.territory_id)
 	return definition
 
 ## Лечение между операциями. DOWNED в ростер попадает только из старых сейвов;
@@ -143,6 +150,7 @@ func record_result(result: RefCounted) -> int:
 			result.target_faction = world_map.controller_of(result.territory_id)
 		world_map.apply_operation(result.territory_id, result.outcome, result.contractor_faction)
 	selected_contract_territory = -1
+	selected_contractor_faction = -1
 	world_map.tick_week()
 	if result.outcome == MissionResult.OUTCOME_VICTORY:
 		if result.mission_index_used >= 0:

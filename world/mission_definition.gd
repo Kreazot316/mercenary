@@ -21,5 +21,7 @@ var intel_point := Vector3(-15, 0, 12)
 var intel_reward: int = 250
 # Global campaign faction paying for this contract (WorldMap faction id).
 var contractor_faction: int = 0
+# Campaign faction currently defending the selected territory (WorldMap faction id).
+var target_faction: int = -1
 # Территория глобальной карты, на которую влияет исход операции.
 var territory_id: int = -1

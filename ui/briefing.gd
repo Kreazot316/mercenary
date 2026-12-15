@@ -9,6 +9,8 @@ const FrontMap = preload("res://ui/front_map.gd")
 const MINT := Color("57f5d6")
 const MUTED := Color("9ab2c3")
 const RED := Color("ff715b")
+const FACTION_COLORS := {0: Color("ffb347"), 1: Color("8fe08a"), 2: Color("9ed9ff")}
+const FACTION_SHORT := {0: "СОЮЗ", 1: "КОЛЛЕКТИВ", 2: "НАСЛЕДНИКИ"}
 const STATUS_NAMES := ["Годен", "Ранен", "Без сознания", "Погиб"]
 
 var chosen: int = 0
@@ -54,6 +56,8 @@ func _ready() -> void:
 	if "--smoke" in OS.get_cmdline_user_args():
 		call_deferred("_enter_battle")
 		return
+	Campaign.selected_contract_territory = -1
+	Campaign.selected_contractor_faction = -1
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
 	bg.color = Color("0a1620")
@@ -123,6 +127,7 @@ func _ready() -> void:
 		button.pressed.connect(func() -> void:
 			chosen = i
 			Campaign.selected_contract_territory = -1
+			Campaign.selected_contractor_faction = -1
 			front_map.queue_redraw()
 			_refresh_buttons()
 		)
@@ -143,7 +148,7 @@ func _ready() -> void:
 	_label("WASD/мышь — движение и обзор · 1–4 — сменить бойца · Q — приказы · Esc — пауза · T — отступить в зоне эвакуации", Vector2(60, y + 146 + 52 * defs.size() + 96), 15, MUTED)
 	var contract_y: float = y + 146 + 52 * defs.size() + 140
 	_label("КОНТРАКТЫ СЕЙЧАС", Vector2(60, contract_y), 20, MINT)
-	var offers: Array = Campaign.world_map.contracts()
+	var offers: Array = Campaign.world_map.contracts(Campaign.mission_index)
 	if offers.is_empty():
 		_label("Фронт стабилен — активных целей нет", Vector2(60, contract_y + 36), 17, MUTED)
 	for oi in range(offers.size()):
@@ -152,15 +157,19 @@ func _ready() -> void:
 		offer_button.position = Vector2(60, contract_y + 36 + 46 * oi)
 		offer_button.size = Vector2(640, 38)
 		offer_button.add_theme_font_size_override("font_size", 17)
-		_style_button(offer_button, Color("ffbd64"))
-		offer_button.text = "%s   ·   цель: %s (сила %d)" % [defs[int(offer["operation_index"])].title, str(offer["territory_name"]), int(offer["target_strength"])]
 		var op_index: int = int(offer["operation_index"])
+		var contractor_id: int = int(offer["contractor_faction"])
+		var target_faction: int = int(offer["target_faction"])
 		var target_id: int = int(offer["territory_id"])
+		offer_button.text = "%s   ·   %s → %s   ·   %s (%d)" % [defs[op_index].title, FACTION_SHORT[contractor_id], FACTION_SHORT.get(target_faction, "СПОРНЫЕ"), str(offer["territory_name"]), int(offer["target_strength"])]
+		offer_button.tooltip_text = "%s выступает заказчиком с территории «%s». Цель сейчас контролирует %s; победа передаст регион заказчику." % [Campaign.faction_name(contractor_id), str(offer["frontier_name"]), Campaign.faction_name(target_faction)]
+		_style_button(offer_button, FACTION_COLORS.get(contractor_id, MINT))
 		if op_index > Campaign.mission_index:
 			offer_button.disabled = true
 		offer_button.pressed.connect(func() -> void:
 			chosen = op_index
 			Campaign.selected_contract_territory = target_id
+			Campaign.selected_contractor_faction = contractor_id
 			front_map.queue_redraw()
 			_refresh_buttons()
 		)

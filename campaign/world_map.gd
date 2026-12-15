@@ -10,7 +10,7 @@ const MissionResult = preload("res://combat/mission_result.gd")
 const COLS := 4
 const ROWS := 3
 const COUNT := COLS * ROWS
-# Доменные id фракций глобальной карты (не путать с боевыми 0/1/2 в combat/factions.gd).
+# Доменные id фракций карты (отдельное пространство имён от боевых id в combat/factions.gd).
 const IND := 0    # Индустриальный союз (юг)
 const COLLECTIVE := 1  # Коллектив (север)
 const HEIR := 2   # Наследники (средний запад)
@@ -121,27 +121,53 @@ func apply_operation(territory_id: int, outcome: int, contractor_faction: int = 
 		target["strength"] = maxi(10, int(target["strength"]) - 15)
 		target["cooldown"] = 0
 
-## Контракты из текущей ситуации: слабейшие чужие территории на границе Союза.
-## Северные цели предлагает саботаж, остальные — штурм узла связи.
-func contracts() -> Array:
+## Каждая сила предлагает контракт против слабейшего доступного соседа на фронте.
+## Северные цели — саботаж, остальные — штурм узла связи. Если операция ещё
+## закрыта, выбирается слабейшая цель из доступных; закрытый вариант остаётся
+## запасным, когда открытой цели у заказчика пока нет.
+func contracts(max_operation_index: int = 1) -> Array:
 	var offers: Array = []
-	var seen: Dictionary = {}
-	for t in territories:
-		if int(t["controller"]) != IND:
-			continue
-		for n_id in t["neighbors"]:
-			var target: Dictionary = territories[int(n_id)]
-			if int(target["controller"]) == IND or int(n_id) in seen:
+	for contractor in [IND, COLLECTIVE, HEIR]:
+		var best_open: Dictionary = {}
+		var best_open_strength := 101
+		var best_locked: Dictionary = {}
+		var best_locked_strength := 101
+		for source in territories:
+			if int(source["controller"]) != contractor:
 				continue
-			seen[int(n_id)] = true
-			offers.append({
-				"territory_id": int(n_id),
-				"territory_name": str(target["name"]),
-				"target_strength": int(target["strength"]),
-				"operation_index": 1 if int(n_id) / COLS == 0 else 0,
-			})
-	offers.sort_custom(func(a, b) -> bool: return int(a["target_strength"]) < int(b["target_strength"]))
-	return offers.slice(0, mini(3, offers.size()))
+			for n_id in source["neighbors"]:
+				var target: Dictionary = territories[int(n_id)]
+				var target_faction := int(target["controller"])
+				if target_faction == contractor or target_faction == CONTESTED:
+					continue
+				var operation_index: int = 1 if int(n_id) / COLS == 0 else 0
+				var offer := {
+					"territory_id": int(n_id),
+					"territory_name": str(target["name"]),
+					"target_strength": int(target["strength"]),
+					"target_faction": target_faction,
+					"contractor_faction": contractor,
+					"frontier_name": str(source["name"]),
+					"operation_index": operation_index,
+				}
+				var strength := int(target["strength"])
+				if operation_index <= max_operation_index:
+					if best_open.is_empty() or strength < best_open_strength:
+						best_open = offer
+						best_open_strength = strength
+				elif best_locked.is_empty() or strength < best_locked_strength:
+					best_locked = offer
+					best_locked_strength = strength
+		if not best_open.is_empty():
+			offers.append(best_open)
+		elif not best_locked.is_empty():
+			offers.append(best_locked)
+	offers.sort_custom(func(a, b) -> bool:
+		if int(a["target_strength"]) == int(b["target_strength"]):
+			return int(a["contractor_faction"]) < int(b["contractor_faction"])
+		return int(a["target_strength"]) < int(b["target_strength"])
+	)
+	return offers
 
 func serialize_controllers() -> Array:
 	var out: Array = []

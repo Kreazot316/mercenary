@@ -67,7 +67,7 @@ func observe(u, dt):
 	var heading: Vector3 = (seen.position-u.position).normalized()
 	var edge := 1.5 if heading.dot(-u.basis.z)<0.75 else 1.0
 	var base_time := B.RECOGNITION
-	if u.faction == Factions.ENEMY:
+	if u.faction != Factions.PLAYER:
 		if u.battle.mission.alarm:
 			base_time = B.ALARM_RECOGNITION
 	else:
@@ -77,7 +77,7 @@ func observe(u, dt):
 	recognition = minf(1,recognition+dt/(base_time*edge))
 	if recognition<1:
 		return null
-	if u.faction == Factions.ENEMY and call_delay<=0:
+	if u.faction != Factions.PLAYER and call_delay<=0:
 		u.battle.mission.report(u,seen.position)
 		call_delay = 4
 	return seen
@@ -86,11 +86,11 @@ func observe(u, dt):
 func alert_damage(u, source):
 	if source == null or !source.alive:
 		return
-	memory = B.MEMORY if u.faction else 2.4
+	memory = B.MEMORY if u.faction != Factions.PLAYER else 2.4
 	last_seen = source.position
 	candidate = source
 	recognition = 1.0
-	if u.faction == Factions.ENEMY:
+	if u.faction != Factions.PLAYER:
 		u.battle.mission.report(u,source.position)
 
 func reset():
@@ -120,7 +120,7 @@ func visible_target(u):
 			continue
 		if d>1.3 and !priority:
 			var heading: Vector3 = (other.position-u.position).normalized()
-			var fov_half := deg_to_rad((B.FOV if u.faction else B.ALLY_FOV)/2)
+			var fov_half := deg_to_rad((B.FOV if u.faction != Factions.PLAYER else B.ALLY_FOV)/2)
 			if heading.dot(-u.basis.z)<cos(fov_half):
 				continue
 		var hit: Dictionary = u.trace(other.eyes.global_position)
@@ -142,12 +142,12 @@ func tick(u, dt):
 	decision -= dt
 	if u.ammo == 0:
 		u.reload_weapon()
-	if !u.faction and u.hp <= u.max_hp * 0.3 and u.stim_charges > 0:
+	if u.faction == Factions.PLAYER and u.hp <= u.max_hp * 0.3 and u.stim_charges > 0:
 		u.use_stim()
 	call_delay -= dt
 	fallback -= dt
 	var mission = u.battle.mission
-	if u.faction and mission.runner == u and u.alive:
+	if u.faction != Factions.PLAYER and mission.runner == u and u.alive:
 		if state != State.SIGNAL:
 			state = State.SIGNAL
 			maneuver = Spacing.place(u,mission.panel_point,[])
@@ -156,7 +156,7 @@ func tick(u, dt):
 		walk(u,maneuver)
 		return
 	var enemy = observe(u,dt)
-	if u.faction and fallback>0:
+	if u.faction != Factions.PLAYER and fallback>0:
 		if state != State.FALLBACK:
 			state = State.FALLBACK
 			maneuver = Spacing.place(u,home,[])
@@ -172,20 +172,20 @@ func tick(u, dt):
 				u.battle.end_attack(u)
 	if enemy:
 		if state != State.ENGAGE and (memory <= 0 or contact_gap>0.45):
-			if !u.faction:
+			if u.faction == Factions.PLAYER:
 				u.battle.say(u,u.battle.active.callsign+", вижу противника!")
-			delay = B.REACTION if u.faction else B.ALLY_REACTION
+			delay = B.REACTION if u.faction != Factions.PLAYER else B.ALLY_REACTION
 			burst = 0
 		if state != State.ENGAGE:
 			decision = 0
 		contact_gap = 0
 		state = State.ENGAGE
 		last_seen = enemy.global_position
-		memory = B.MEMORY if u.faction else 2.4
+		memory = B.MEMORY if u.faction != Factions.PLAYER else 2.4
 		if enemy == u.marked:
 			u.destination = last_seen
 		var delta: Vector3 = enemy.eyes.global_position-u.eyes.global_position
-		if u.faction:
+		if u.faction != Factions.PLAYER:
 			combat_move(u,delta)
 		elif u.order == u.Order.HOLD:
 			if u.position.distance_to(u.destination)>u.hold_radius:
@@ -201,7 +201,7 @@ func tick(u, dt):
 		face(u,delta)
 		var sniper: bool = u.role == "Снайпер"
 		u.aiming = sniper
-		var error := B.ENEMY_ERROR if u.faction else B.ALLY_ERROR
+		var error := B.ENEMY_ERROR if u.faction != Factions.PLAYER else B.ALLY_ERROR
 		error += delta.length()*B.DISTANCE_ERROR
 		if sniper:
 			error *= B.SNIPER_FACTOR
@@ -214,7 +214,7 @@ func tick(u, dt):
 				delay = B.HEAVY_PAUSE if u.role == "Пулемётчик" else B.PAUSE
 		return
 	contact_gap += dt
-	if u.faction:
+	if u.faction != Factions.PLAYER:
 		if mission.alarm and (memory<=0 or (group==2 and mission.phase==mission.Phase.DEFEND and state!=State.ENGAGE and state!=State.SEARCH)):
 			if state != State.ADVANCE:
 				state = State.ADVANCE
@@ -335,6 +335,6 @@ func walk(u, goal: Vector3, turn := true):
 			motion += gap.normalized()*(1.45-gap.length())*1.25
 			if motion.length()<0.35 and step.length()>0.3:
 				motion += step.normalized().cross(Vector3.UP)*0.55
-	u.wish = motion.limit_length()*u.speed*(0.5 if u.faction else 0.95)
+	u.wish = motion.limit_length()*u.speed*(0.5 if u.faction != Factions.PLAYER else 0.95)
 	if turn and motion.length()>0.1:
 		face(u,motion)

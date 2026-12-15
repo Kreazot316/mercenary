@@ -129,20 +129,24 @@ func raise_alarm():
 	panel_time = 0
 
 func report(observer, point: Vector3):
+	if observer.faction == Factions.PLAYER or !Factions.is_combatant(observer.faction):
+		return
 	if !alarm and definition.panel_enabled and !runner and observer.bot.group != 2:
 		runner = observer
 		panel_time = 0
 	for other in game.units:
-		if !other.alive or other.faction != Factions.ENEMY or other == observer:
+		if !other.alive or other.faction != observer.faction or other == observer:
 			continue
 		if other.bot.group == observer.bot.group and other.position.distance_to(observer.position)<=B.RADIO:
 			other.bot.investigate(point,B.MEMORY)
 
 func noise(source):
-	if source.faction:
+	if !Factions.is_combatant(source.faction):
 		return
 	for other in game.units:
-		if other.alive and other.faction == Factions.ENEMY and other.position.distance_to(source.position)<B.HEARING:
+		if !other.alive or !Factions.hostile(source.faction,other.faction):
+			continue
+		if other.position.distance_to(source.position)<B.HEARING:
 			var rough: Vector3 = source.position + Vector3(randf_range(-3,3),0,randf_range(-3,3))
 			other.bot.investigate(rough,3.8)
 
@@ -163,7 +167,7 @@ func tick(dt):
 	if !intel_recovered and intel_cache != null:
 		intel_cache.scale = Vector3.ONE * (1.0 + sin(intel_pulse * 2.2) * 0.025)
 	for enemy in game.units:
-		if enemy.faction != Factions.ENEMY or !enemy.alive:
+		if !enemy.alive or enemy.faction == Factions.PLAYER or !Factions.is_combatant(enemy.faction):
 			continue
 		local = local or enemy.bot.memory > 0
 		if enemy.bot.candidate == game.active:
