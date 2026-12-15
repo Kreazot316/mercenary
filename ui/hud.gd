@@ -34,7 +34,7 @@ func _draw():
 	if u.hurt>0:
 		draw_rect(Rect2(Vector2.ZERO,size),Color(1,0.12,0.07,u.hurt*0.7))
 	panel(26,24,248,39)
-	label_at(40,50,"07   /   УЗЕЛ СВЯЗИ",17,MINT)
+	label_at(40,50,game.mission.title,17,MINT)
 	panel(size.x-202,24,176,39)
 	label_at(size.x-185,50,"ПРОТИВНИКИ   %02d" % game.enemies,16,RED)
 	for i in range(game.squad.size()):
@@ -92,7 +92,7 @@ func _draw():
 			draw_line(c+direction*10,c+direction*17,RED,3)
 	if game.finished:
 		panel(0,0,size.x,size.y,INK)
-		center(c.y-42,"07    /    УЗЕЛ СВЯЗИ",18,MUTED)
+		center(c.y-42,game.mission.title,18,MUTED)
 		var headline := "ПОБЕДА" if game.mission.won else ("ОТСТУПЛЕНИЕ" if game.retreated else "ОТРЯД ПОГИБ")
 		center(c.y+18,headline,46,MINT if game.mission.won else RED)
 		if game.result_summary != "":
@@ -134,13 +134,13 @@ func _draw():
 func objective(u, c: Vector2):
 	var m = game.mission
 	var to_exit: bool = m.phase==m.Phase.EXTRACT
-	var point: Vector3 = m.EXIT if to_exit else m.TERMINAL
+	var point: Vector3 = m.exit_point if to_exit else m.objective_point
 	var distance: float = point.distance_to(u.position)
-	var text := "ЭВАКУАЦИЯ" if to_exit else "ДОЙТИ ДО ТЕРМИНАЛА"
+	var text := "ЭВАКУАЦИЯ" if to_exit else m.definition.objective_goal
 	if m.phase==m.Phase.DEFEND:
-		text = ("УДЕРЖИВАТЬ ЗОНУ" if m.defended else "ВЕРНУТЬСЯ В ЗОНУ")+"   %02d с" % ceili(B.TERMINAL_TIME-m.progress)
+		text = ("УДЕРЖИВАТЬ ЗОНУ" if m.defended else "ВЕРНУТЬСЯ В ЗОНУ")+"   %02d с" % ceili(m.definition.objective_time-m.progress)
 	elif !to_exit and distance<=B.USE_RADIUS:
-		text = "[ E ]   НАЧАТЬ ЗАГРУЗКУ"
+		text = "[ E ]   " + m.definition.objective_verb
 	var x := size.x-382
 	panel(x,73,356,106)
 	label_at(x+15,101,text,18,MINT)
@@ -149,7 +149,7 @@ func objective(u, c: Vector2):
 	label_at(x+15,155,status,15,RED if m.alarm else MUTED)
 	label_at(x+262,155,"%d кр." % Campaign.credits,15,MINT)
 	if m.phase==m.Phase.DEFEND:
-		panel(x,174,356*m.progress/B.TERMINAL_TIME,5,MINT)
+		panel(x,174,356*m.progress/m.definition.objective_time,5,MINT)
 	if m.runner:
 		panel(x,184,356,40)
 		label_at(x+15,210,"Остановите вызов подкрепления",17,RED)

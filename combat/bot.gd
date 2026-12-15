@@ -147,7 +147,7 @@ func tick(u, dt):
 	if u.faction and mission.runner == u and u.alive:
 		if state != State.SIGNAL:
 			state = State.SIGNAL
-			maneuver = Spacing.place(u,mission.PANEL,[])
+			maneuver = Spacing.place(u,mission.panel_point,[])
 			recognition = 0
 			scan_timer = 0
 		walk(u,maneuver)
@@ -215,12 +215,10 @@ func tick(u, dt):
 		if mission.alarm and (memory<=0 or (group==2 and mission.phase==mission.Phase.DEFEND and state!=State.ENGAGE and state!=State.SEARCH)):
 			if state != State.ADVANCE:
 				state = State.ADVANCE
-				var approaches := [Vector3(-6,0,6),Vector3(-2,0,7),Vector3(6,0,6),
-					Vector3(-4,0,3),Vector3(4,0,3),Vector3(-3,0,5),Vector3(1,0,6),Vector3(3,0,4)]
-				maneuver = Spacing.place(u,approaches[number],[])
+				maneuver = Spacing.place(u,mission.approach_points[number],[])
 			walk(u,maneuver)
 			if u.position.distance_to(maneuver)<0.6:
-				face(u,mission.TERMINAL-u.position)
+				face(u,mission.objective_point-u.position)
 		elif memory > 0:
 			if contact_gap < 0.4:
 				return

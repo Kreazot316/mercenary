@@ -1,7 +1,7 @@
 extends Node3D
 
 const Operation = preload("res://world/operation.gd")
-var mission := Operation.new()
+var mission
 const Spacing = preload("res://combat/spacing.gd")
 const Tracer = preload("res://world/tracer.gd")
 const Arena = preload("res://world/arena.gd")
@@ -55,11 +55,11 @@ func _ready():
 		window.content_scale_factor = 1.0
 		window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
-	add_child(Arena.new())
-	add_child(mission)
-	# Состав отряда задаёт кампания: погибли и раненые не «воскресают» через перезапуск сцены.
 	if "--smoke" in OS.get_cmdline_user_args():
 		Campaign.reset_campaign()
+	mission = Operation.new(Campaign.current_definition())
+	add_child(Arena.new())
+	add_child(mission)
 	var deployed: Array = Campaign.deployed_squad()
 	for i in range(deployed.size()):
 		var profile: Resource = deployed[i]
@@ -565,7 +565,7 @@ func smoke_test():
 	assert(patrol.bot.memory>0 and units[10].bot.memory<=0)
 	mission.report(patrol,active.position)
 	assert(!mission.alarm and mission.runner == patrol and units[8].bot.memory<=0)
-	patrol.position = mission.PANEL
+	patrol.position = mission.panel_point
 	mission.tick(2.1)
 	assert(mission.alarm)
 	# A direct hit alerts the victim even if the shooter was never seen.
@@ -578,19 +578,19 @@ func smoke_test():
 	mission.alarm = false
 	for member in squad:
 		member.position = Vector3(7,0,10)
-	active.position = mission.EXIT
+	active.position = mission.exit_point
 	assert(mission.can_retreat())
-	active.position = mission.TERMINAL
+	active.position = mission.objective_point
 	mission.interact()
 	assert(mission.alarm and mission.phase==mission.Phase.DEFEND)
 	mission.tick(10)
 	active.position = Vector3(7,0,9)
 	mission.tick(30)
 	assert(mission.progress==10)
-	active.position = mission.TERMINAL
+	active.position = mission.objective_point
 	mission.tick(20)
 	assert(mission.phase==mission.Phase.EXTRACT and !finished)
-	active.position = mission.EXIT
+	active.position = mission.exit_point
 	mission.tick(0.1)
 	assert(finished and mission.won)
 	# Campaign result: dead stay dead, a replacement is recruited, reward is paid.
@@ -600,5 +600,8 @@ func smoke_test():
 	var vega = Campaign.profile_by_id("vega")
 	assert(vega != null and vega.status == Profile.STATUS_DEAD)
 	assert(Campaign.deployable().size() >= 4)
+	assert(Campaign.mission_index == 1)
+	var next_def: Resource = Campaign.current_definition()
+	assert(next_def.mission_id == "sabotage12" and next_def.objective_point == Vector3(0,0,-17))
 	print("SMOKE OK / detection, noise, local report, alarm panel, hold, extraction, campaign result")
 	get_tree().quit()

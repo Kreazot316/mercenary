@@ -1,0 +1,17 @@
+extends RefCounted
+
+## Описание операции как данные: точки, времена, тексты. Сцена боя и HUD читают
+## определение вместо захардкоженных констант конкретной миссии.
+
+var mission_id: String = "relay07"
+var code: String = "07"
+var title: String = "07 / УЗЕЛ СВЯЗИ"
+var objective_label: String = "ТЕРМИНАЛ"
+var objective_verb: String = "НАЧАТЬ ЗАГРУЗКУ"
+var objective_goal: String = "ДОЙТИ ДО ТЕРМИНАЛА"
+var objective_point := Vector3(0, 0, 3.8)
+var exit_point := Vector3(0, 0, 20)
+var panel_point := Vector3(-9, 0, 4)
+var panel_enabled: bool = true
+var objective_time: float = 30.0
+var defense_radius: float = 5.0

@@ -8,6 +8,7 @@ extends Node
 const Profile = preload("res://combat/mercenary.gd")
 const Roster = preload("res://combat/roster.gd")
 const MissionResult = preload("res://combat/mission_result.gd")
+const Missions = preload("res://world/missions.gd")
 const SAVE_PATH := "user://campaign.cfg"
 const SQUAD_SIZE := 4
 const MAX_ROSTER := 8
@@ -26,6 +27,8 @@ const WEAPONS_BY_PATH := {
 var roster: Array = []
 var credits: int = START_CREDITS
 var missions_done: int = 0
+# Индекс следующей операции в каталоге Missions; продвижение — после победы.
+var mission_index: int = 0
 var next_recruit: int = 1
 var _smoke: bool = false
 
@@ -38,7 +41,11 @@ func reset_campaign() -> void:
 	roster = Roster.default_roster()
 	credits = START_CREDITS
 	missions_done = 0
+	mission_index = 0
 	next_recruit = 1
+
+func current_definition() -> Resource:
+	return Missions.by_index(mission_index)
 
 func profile_by_id(stable_id: String) -> Resource:
 	for p in roster:
@@ -65,6 +72,8 @@ func deployed_squad() -> Array:
 ## Применить итог боя к ростеру. Возвращает выплаченную награду.
 func record_result(result: Resource) -> int:
 	missions_done += 1
+	if result.outcome == MissionResult.OUTCOME_VICTORY:
+		mission_index += 1
 	var reward: int = 0
 	if result.outcome == MissionResult.OUTCOME_VICTORY:
 		reward = REWARD_VICTORY
@@ -99,6 +108,7 @@ func save_campaign() -> bool:
 	var cfg := ConfigFile.new()
 	cfg.set_value("campaign", "credits", credits)
 	cfg.set_value("campaign", "missions_done", missions_done)
+	cfg.set_value("campaign", "mission_index", mission_index)
 	cfg.set_value("campaign", "next_recruit", next_recruit)
 	for i in range(roster.size()):
 		var p: Resource = roster[i]
@@ -122,6 +132,7 @@ func load_campaign() -> bool:
 		return false
 	credits = int(cfg.get_value("campaign", "credits", START_CREDITS))
 	missions_done = int(cfg.get_value("campaign", "missions_done", 0))
+	mission_index = int(cfg.get_value("campaign", "mission_index", 0))
 	next_recruit = int(cfg.get_value("campaign", "next_recruit", 1))
 	roster.clear()
 	var i := 0
