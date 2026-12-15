@@ -4,6 +4,7 @@ const S = preload("res://world/shapes.gd")
 const Weapon = preload("res://combat/weapon.gd")
 const Bot = preload("res://combat/bot.gd")
 const B = preload("res://combat/balance.gd")
+const Factions = preload("res://combat/factions.gd")
 enum Order { FOLLOW, HOLD, MOVE, ATTACK }
 const ORDERS = ["Следовать", "Удерживать", "Перейти", "Атаковать"]
 
@@ -21,6 +22,8 @@ var recovery_delay := 0.0
 var lost_time := 0.0
 var speech_delay := 0.0
 var faction: int
+# Некомбатант (гражданский): не цель, урона не получает и не наносит.
+var noncombatant := false
 var max_hp := 100
 var hp := 100
 var speed := 5.2
@@ -54,15 +57,15 @@ var flash: MeshInstance3D
 @onready var model := $Eyes/Camera/ViewModel
 @onready var agent := $Agent
 
-func setup(game, index: int, title: String, team: int, gear: Weapon):
+func setup(game, index: int, title: String, team: int, gear):
 	battle = game
 	uid = "unit_%02d" % index
 	name = uid
 	callsign = title
 	faction = team
 	weapon = gear
-	ammo = gear.capacity
-	reserve = gear.reserve
+	ammo = gear.capacity if gear != null else 0
+	reserve = gear.reserve if gear != null else 0
 	controller = bot
 	var paint := accent
 	var black := Color("192534")
@@ -76,14 +79,17 @@ func setup(game, index: int, title: String, team: int, gear: Weapon):
 	S.box(model,Vector3.ZERO,Vector3(0.15,0.16,0.52),black)
 	S.box(model,Vector3(0,0.02,-0.34),Vector3(0.085,0.08,0.28),Color("435767"))
 	S.box(model,Vector3(0,0.035,0.11),Vector3(0.153,0.025,0.11),paint,true)
-	if gear.zoom_fov < 30:
+	if gear != null and gear.zoom_fov < 30:
 		S.box(model,Vector3(0,0.13,0),Vector3(0.09,0.1,0.29),black)
-	elif gear.capacity > 50:
+	elif gear != null and gear.capacity > 50:
 		S.box(model,Vector3(-0.09,-0.08,0),Vector3(0.19,0.18,0.23),Color("435767"))
 	flash = S.box(model.get_node("Muzzle"),Vector3(0,0,-0.04),Vector3(0.09,0.09,0.14),Color("ffd466"),true)
 	flash.hide()
 	model.hide()
 	model.position = Vector3(0.26,-0.23,-0.5)
+
+func is_hostile_to(other) -> bool:
+	return other != null and !noncombatant and !other.noncombatant and Factions.hostile(faction, other.faction)
 
 func possess(driver: RefCounted):
 	controller = driver
@@ -109,9 +115,9 @@ func _physics_process(dt):
 		return
 	speech_delay -= dt
 	recovery_delay -= dt
-	if recovery_delay <= 0:
+	if recovery_delay <= 0 and weapon != null:
 		bloom = move_toward(bloom,0,weapon.spread_recovery*dt)
-	if weapon.heat_per_shot > 0:
+	if weapon != null and weapon.heat_per_shot > 0:
 		heat = maxf(0,heat-weapon.heat_recovery*dt)
 		if overheated and heat <= 25.0:
 			overheated = false
@@ -132,7 +138,7 @@ func _physics_process(dt):
 	velocity.z = wish.z
 	velocity.y -= 22*dt
 	move_and_slide()
-	if controller != bot:
+	if controller != bot and weapon != null:
 		var blend := 1-exp(-16*dt)
 		camera.fov = lerpf(camera.fov,weapon.zoom_fov if aiming else 78.0,blend)
 		var offset := Vector3(0,-0.17,-0.44) if aiming else Vector3(0.26,-0.23,-0.5)
@@ -154,6 +160,8 @@ func crouch(value: bool):
 	$Armor.scale.y = h/1.86
 
 func reload_weapon():
+	if weapon == null:
+		return
 	if ammo < weapon.capacity and reserve > 0 and reload_left <= 0:
 		reload_left = weapon.reload_seconds
 		battle.say(self,"Меняю магазин!")
@@ -172,6 +180,8 @@ func trace(end: Vector3, start: Vector3 = eyes.global_position) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 func spread_degrees() -> float:
+	if weapon == null:
+		return 0.0
 	var base := weapon.spread_aim if aiming else weapon.spread_hip
 	var movement := clampf(wish.length()/speed*1.6,0,1.3)
 	if !is_on_floor():
@@ -179,7 +189,7 @@ func spread_degrees() -> float:
 	return maxf(0.05,base + weapon.spread_movement*movement + bloom)
 
 func fire(direction := Vector3.FORWARD, error := 0.0) -> bool:
-	if cooldown > 0 or reload_left > 0 or ammo <= 0 or overheated:
+	if weapon == null or cooldown > 0 or reload_left > 0 or ammo <= 0 or overheated:
 		return false
 	battle.mission.noise(self)
 	ammo -= 1
@@ -207,7 +217,7 @@ func fire(direction := Vector3.FORWARD, error := 0.0) -> bool:
 	if hit:
 		end = hit.position
 		var victim = hit.collider
-		if victim is CharacterBody3D and victim.faction != faction:
+		if victim is CharacterBody3D and is_hostile_to(victim):
 			confirm = 0.13
 			victim.take_damage(weapon.damage,self)
 	if controller != bot:
@@ -216,7 +226,7 @@ func fire(direction := Vector3.FORWARD, error := 0.0) -> bool:
 	return true
 
 func take_damage(amount: int, source = null):
-	if !alive or downed:
+	if !alive or downed or noncombatant:
 		return
 	var critical := max_hp*0.3
 	var was_stable := hp > critical
@@ -224,11 +234,11 @@ func take_damage(amount: int, source = null):
 	if was_stable and hp > 0 and hp <= critical:
 		battle.say(self,"Тяжело ранен! Прикройте!",true)
 	hurt = 0.32
-	if source != null and source != self and source.faction != faction:
+	if source != null and source != self and is_hostile_to(source):
 		# Сразу известно направление обстрела: память боя и (для врагов) локальная тревога.
 		bot.alert_damage(self,source)
 	if hp == 0:
-		if faction == 0:
+		if faction == Factions.PLAYER:
 			go_downed()
 		else:
 			die(source)
@@ -249,10 +259,10 @@ func die(source = null):
 	collision_layer = 0
 	$Collider.set_deferred("disabled",true)
 	hide()
-	if source != null and source.faction != faction:
+	if source != null and is_hostile_to(source):
 		if source.profile != null:
 			source.profile.kills += 1
-		if faction == 1 and source.faction == 0:
+		if faction == Factions.ENEMY and source.faction == Factions.PLAYER:
 			battle.squad_kills += 1
 	battle.casualty(self)
 

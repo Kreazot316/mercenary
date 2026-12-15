@@ -3,6 +3,7 @@ extends Node3D
 const B = preload("res://combat/balance.gd")
 const S = preload("res://world/shapes.gd")
 const Missions = preload("res://world/missions.gd")
+const Factions = preload("res://combat/factions.gd")
 enum Phase { APPROACH, DEFEND, EXTRACT }
 
 var definition: Resource
@@ -87,7 +88,7 @@ func report(observer, point: Vector3):
 		runner = observer
 		panel_time = 0
 	for other in game.units:
-		if !other.alive or !other.faction or other == observer:
+		if !other.alive or other.faction != Factions.ENEMY or other == observer:
 			continue
 		if other.bot.group == observer.bot.group and other.position.distance_to(observer.position)<=B.RADIO:
 			other.bot.investigate(point,B.MEMORY)
@@ -96,7 +97,7 @@ func noise(source):
 	if source.faction:
 		return
 	for other in game.units:
-		if other.alive and other.faction and other.position.distance_to(source.position)<B.HEARING:
+		if other.alive and other.faction == Factions.ENEMY and other.position.distance_to(source.position)<B.HEARING:
 			var rough: Vector3 = source.position + Vector3(randf_range(-3,3),0,randf_range(-3,3))
 			other.bot.investigate(rough,3.8)
 
@@ -114,7 +115,7 @@ func tick(dt):
 	detection = 0
 	local = false
 	for enemy in game.units:
-		if !enemy.faction or !enemy.alive:
+		if enemy.faction != Factions.ENEMY or !enemy.alive:
 			continue
 		local = local or enemy.bot.memory > 0
 		if enemy.bot.candidate == game.active:

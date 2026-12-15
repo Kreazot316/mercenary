@@ -11,6 +11,8 @@ const HUD = preload("res://ui/hud.gd")
 const Profile = preload("res://combat/mercenary.gd")
 const MissionResult = preload("res://combat/mission_result.gd")
 const InputActions = preload("res://combat/input_actions.gd")
+const Factions = preload("res://combat/factions.gd")
+const Civilian = preload("res://combat/civilian.gd")
 const RIFLE = preload("res://combat/rifle.tres")
 
 var handoff := 0.0
@@ -90,6 +92,19 @@ func _ready():
 		foe.setup(self,4+j,"Дрон %d" % (4+j),1,RIFLE)
 		foe.rotation.y = PI
 		foe.bot.configure_patrol(foe.position,j)
+	# Гражданские некомбатанты: не цели, при тревоге бегут к эвакуации.
+	for c in range(2):
+		var civ = Fighter.instantiate()
+		add_child(civ)
+		units.append(civ)
+		civ.position = [Vector3(-10,0,13), Vector3(8,0,14)][c]
+		civ.accent = Color("d8e6ee")
+		civ.noncombatant = true
+		civ.speed = 3.4
+		civ.setup(self,20+c,"Гражданин",Factions.NEUTRAL,null)
+		civ.controller = Civilian.new()
+		civ.controller.home = civ.position
+		civ.rotation.y = PI
 	select_unit(squad[0])
 	add_child(marker)
 	for i in range(12):
@@ -158,7 +173,7 @@ func casualty(unit):
 	recipients.erase(unit)
 	if unit.profile != null:
 		unit.profile.status = Profile.STATUS_DEAD
-	if unit.faction:
+	if unit.faction == Factions.ENEMY:
 		enemies -= 1
 		var survivors := []
 		for other in units:
@@ -330,7 +345,7 @@ func pick_target():
 		if pending == active.Order.MOVE and hit.normal.y > 0.9 and hit.position.y < 0.1:
 			issue(pending,hit.position)
 			return
-		if pending == active.Order.ATTACK and hit.collider is CharacterBody3D and hit.collider.faction:
+		if pending == active.Order.ATTACK and hit.collider is CharacterBody3D and active.is_hostile_to(hit.collider):
 			issue(pending,hit.collider.position,hit.collider)
 			return
 	notice = "Цель недоступна"
@@ -617,5 +632,11 @@ func smoke_test():
 	assert(Campaign.mission_index == 1)
 	var next_def: Resource = Campaign.current_definition()
 	assert(next_def.mission_id == "sabotage12" and next_def.objective_point == Vector3(0,0,-17))
-	print("SMOKE OK / detection, noise, local report, alarm panel, hold, extraction, campaign result")
+	# Faction matrix: civilians are nobody's target and take no damage.
+	var civ = units[units.size()-1]
+	assert(civ.noncombatant and !civ.is_hostile_to(active) and !active.is_hostile_to(civ))
+	assert(civ.bot.visible_target(civ) == null)
+	civ.take_damage(999,active)
+	assert(civ.alive)
+	print("SMOKE OK / detection, noise, local report, alarm panel, hold, extraction, campaign result, civilians")
 	get_tree().quit()

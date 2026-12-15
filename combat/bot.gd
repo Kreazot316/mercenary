@@ -2,6 +2,7 @@ extends RefCounted
 
 const Spacing = preload("res://combat/spacing.gd")
 const B = preload("res://combat/balance.gd")
+const Factions = preload("res://combat/factions.gd")
 enum State { PATROL, ORDER, ENGAGE, SEARCH, SIGNAL, ADVANCE, FALLBACK }
 var group := -1
 var number := 0
@@ -66,7 +67,7 @@ func observe(u, dt):
 	var heading: Vector3 = (seen.position-u.position).normalized()
 	var edge := 1.5 if heading.dot(-u.basis.z)<0.75 else 1.0
 	var base_time := B.RECOGNITION
-	if u.faction:
+	if u.faction == Factions.ENEMY:
 		if u.battle.mission.alarm:
 			base_time = B.ALARM_RECOGNITION
 	else:
@@ -76,7 +77,7 @@ func observe(u, dt):
 	recognition = minf(1,recognition+dt/(base_time*edge))
 	if recognition<1:
 		return null
-	if u.faction and call_delay<=0:
+	if u.faction == Factions.ENEMY and call_delay<=0:
 		u.battle.mission.report(u,seen.position)
 		call_delay = 4
 	return seen
@@ -109,9 +110,9 @@ func reset():
 
 func visible_target(u):
 	var nearest = null
-	var distance := B.ALLY_SIGHT if u.faction == 0 else B.SIGHT
+	var distance := B.ALLY_SIGHT if u.faction == Factions.PLAYER else B.SIGHT
 	for other in u.battle.units:
-		if !other.alive or other.downed or other.faction == u.faction:
+		if !other.alive or other.downed or other.noncombatant or !Factions.hostile(u.faction, other.faction):
 			continue
 		var d: float = u.global_position.distance_to(other.global_position)
 		var priority: bool = other == u.marked
