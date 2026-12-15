@@ -30,6 +30,8 @@ var credits: int = START_CREDITS
 var missions_done: int = 0
 # Индекс следующей операции в каталоге Missions; продвижение — после победы.
 var mission_index: int = 0
+# Выбор брифинга на следующую операцию; -1 = идти по прогрессии побед.
+var selected_mission_index: int = -1
 var next_recruit: int = 1
 # Война на глобальной карте идёт и без игрока: неделя на каждую операцию.
 var world_map = WorldMap.new()
@@ -45,11 +47,15 @@ func reset_campaign() -> void:
 	credits = START_CREDITS
 	missions_done = 0
 	mission_index = 0
+	selected_mission_index = -1
 	next_recruit = 1
 	world_map = WorldMap.new()
 
+func battle_mission_index() -> int:
+	return selected_mission_index if selected_mission_index >= 0 else mission_index
+
 func current_definition() -> Resource:
-	return Missions.by_index(mission_index)
+	return Missions.by_index(battle_mission_index())
 
 func profile_by_id(stable_id: String) -> Resource:
 	for p in roster:
@@ -78,7 +84,10 @@ func record_result(result: Resource) -> int:
 	missions_done += 1
 	world_map.tick_week()
 	if result.outcome == MissionResult.OUTCOME_VICTORY:
-		mission_index += 1
+		if result.mission_index_used >= 0:
+			mission_index = maxi(mission_index, result.mission_index_used + 1)
+		else:
+			mission_index += 1
 	var reward: int = 0
 	if result.outcome == MissionResult.OUTCOME_VICTORY:
 		reward = REWARD_VICTORY

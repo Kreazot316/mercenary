@@ -1,0 +1,78 @@
+extends Control
+
+## Экран брифинга (отдельная сцена, не главный вход): ростер, казна, карта войны
+## и выбор операции. Разблокированные победой операции можно переигрывать.
+
+const Profile = preload("res://combat/mercenary.gd")
+const Missions = preload("res://world/missions.gd")
+const MINT := Color("57f5d6")
+const MUTED := Color("9ab2c3")
+const RED := Color("ff715b")
+const STATUS_NAMES := ["Годен", "Ранен", "Без сознания", "Погиб"]
+
+var chosen: int = 0
+var mission_buttons: Array = []
+
+func _label(text: String, pos: Vector2, px: int, tint: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.position = pos
+	label.add_theme_font_size_override("font_size", px)
+	label.add_theme_color_override("font_color", tint)
+	add_child(label)
+	return label
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var bg := ColorRect.new()
+	bg.color = Color("0a1620")
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	chosen = clampi(Campaign.battle_mission_index(), 0, Missions.all().size() - 1)
+	_label("MERCENARY  /  БРИФИНГ", Vector2(60, 36), 34, MINT)
+	_label("Казна: %d кр.    Операций выполнено: %d    Неделя войны: %d" % [Campaign.credits, Campaign.missions_done, Campaign.world_map.week], Vector2(60, 92), 18, MUTED)
+	_label("НАЁМНИКИ", Vector2(60, 140), 20, MINT)
+	var y := 176.0
+	for p in Campaign.roster:
+		var tint: Color = p.accent if p.status != Profile.STATUS_DEAD else RED
+		var line := "%s    %s    %s    Убийств: %d    Операций: %d" % [p.display_name, p.role, STATUS_NAMES[clampi(p.status, 0, 3)], p.kills, p.missions]
+		_label(line, Vector2(60, y), 18, tint)
+		y += 34.0
+	_label("КАРТА ВОЙНЫ", Vector2(60, y + 24), 20, MINT)
+	var counts: Dictionary = Campaign.world_map.counts()
+	_label("Индустриальный союз: %d    Коллектив: %d    Наследники: %d    Спорные: %d" % [int(counts.get(0, 0)), int(counts.get(1, 0)), int(counts.get(2, 0)), int(counts.get(-1, 0))], Vector2(60, y + 60), 18, MUTED)
+	_label("ОПЕРАЦИИ", Vector2(60, y + 110), 20, MINT)
+	var defs: Array = Missions.all()
+	for i in range(defs.size()):
+		var button := Button.new()
+		button.position = Vector2(60, y + 146 + 52 * i)
+		button.custom_minimum_size = Vector2(520, 42)
+		button.add_theme_font_size_override("font_size", 20)
+		button.disabled = i > Campaign.mission_index
+		button.pressed.connect(func() -> void:
+			chosen = i
+			_refresh_buttons()
+		)
+		add_child(button)
+		mission_buttons.append(button)
+	var deploy := Button.new()
+	deploy.text = "В БОЙ"
+	deploy.position = Vector2(60, y + 146 + 52 * defs.size() + 24)
+	deploy.custom_minimum_size = Vector2(280, 54)
+	deploy.add_theme_font_size_override("font_size", 24)
+	deploy.pressed.connect(func() -> void:
+		Campaign.selected_mission_index = chosen
+		get_tree().change_scene_to_file("res://battle.tscn")
+	)
+	add_child(deploy)
+	_label("WASD/мышь — движение и обзор · 1–4 — сменить бойца · Q — приказы · Esc — пауза · T — отступить в зоне эвакуации", Vector2(60, y + 146 + 52 * defs.size() + 96), 15, MUTED)
+	_refresh_buttons()
+
+func _refresh_buttons() -> void:
+	var defs: Array = Missions.all()
+	for i in range(mission_buttons.size()):
+		var locked: bool = i > Campaign.mission_index
+		var marker := "▶ " if i == chosen else "  "
+		var suffix := "  (закрыта)" if locked else ""
+		mission_buttons[i].text = marker + defs[i].title + suffix

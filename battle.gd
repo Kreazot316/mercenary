@@ -40,6 +40,7 @@ var paused := false
 var retreated := false
 var result_recorded := false
 var mission_result = null
+var mission_used_index := 0
 var result_summary := ""
 var squad_kills := 0
 var elapsed := 0.0
@@ -62,6 +63,7 @@ func _ready():
 	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	if "--smoke" in OS.get_cmdline_user_args():
 		Campaign.reset_campaign()
+	mission_used_index = Campaign.battle_mission_index()
 	mission = Operation.new(Campaign.current_definition())
 	add_child(Arena.new())
 	add_child(mission)
@@ -244,6 +246,7 @@ func finalize_result():
 		result.outcome = MissionResult.OUTCOME_DEFEAT
 	result.enemies_killed = squad_kills
 	result.duration = elapsed
+	result.mission_index_used = mission_used_index
 	for member in squad:
 		var stable_id: String = member.profile.stable_id if member.profile != null else member.uid
 		result.participant_ids.append(stable_id)
@@ -631,6 +634,10 @@ func smoke_test():
 	assert(vega != null and vega.status == Profile.STATUS_DEAD)
 	assert(Campaign.deployable().size() >= 4)
 	assert(Campaign.mission_index == 1)
+	Campaign.selected_mission_index = 0
+	assert(Campaign.battle_mission_index() == 0)
+	Campaign.selected_mission_index = -1
+	assert(Campaign.battle_mission_index() == 1)
 	var next_def: Resource = Campaign.current_definition()
 	assert(next_def.mission_id == "sabotage12" and next_def.objective_point == Vector3(0,0,-17))
 	# Faction matrix: civilians are nobody's target and take no damage.
