@@ -305,7 +305,20 @@ func finalize_result():
 	var reward: int = Campaign.record_result(result)
 	mission_result = result
 	var headline := "Победа" if result.is_victory() else ("Отступление" if retreated else "Отряд погиб")
-	result_summary = "%s · Врагов уничтожено: %d · Награда: %d кр. · Казна: %d кр." % [headline, result.enemies_killed, reward, Campaign.credits]
+	var lost_names: Array[String] = []
+	for lost_id in result.squad_lost:
+		var lost_profile: Resource = Campaign.profile_by_id(lost_id)
+		lost_names.append(lost_profile.display_name if lost_profile != null else lost_id)
+	var wounded_names: Array[String] = []
+	for wounded_id in result.squad_wounded:
+		var wounded_profile: Resource = Campaign.profile_by_id(wounded_id)
+		wounded_names.append(wounded_profile.display_name if wounded_profile != null else wounded_id)
+	var detail := ""
+	if !lost_names.is_empty():
+		detail += " · Потери: " + ", ".join(PackedStringArray(lost_names))
+	if !wounded_names.is_empty():
+		detail += " · Раненые: " + ", ".join(PackedStringArray(wounded_names))
+	result_summary = "%s · Врагов уничтожено: %d · Награда: %d кр. · Казна: %d кр.%s" % [headline, result.enemies_killed, reward, Campaign.credits, detail]
 
 func choose_group(include_active: bool):
 	recipients.clear()
@@ -685,6 +698,7 @@ func smoke_test():
 	assert(vega != null and vega.status == Profile.STATUS_DEAD)
 	assert(Campaign.deployable().size() >= 4)
 	assert(Campaign.mission_index == 1)
+	assert("Вега" in result_summary)
 	Campaign.selected_mission_index = 0
 	assert(Campaign.battle_mission_index() == 0)
 	Campaign.selected_mission_index = -1

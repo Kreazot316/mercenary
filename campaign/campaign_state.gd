@@ -11,6 +11,8 @@ const MissionResult = preload("res://combat/mission_result.gd")
 const Missions = preload("res://world/missions.gd")
 const WorldMap = preload("res://campaign/world_map.gd")
 const SAVE_PATH := "user://campaign.cfg"
+# Версия формата сейва: при несовпадении кампания начинается заново, а не читается криво.
+const SAVE_VERSION := 1
 const SQUAD_SIZE := 4
 const MAX_ROSTER := 8
 const START_CREDITS := 500
@@ -149,6 +151,7 @@ func record_result(result: Resource) -> int:
 
 func save_campaign() -> bool:
 	var cfg := ConfigFile.new()
+	cfg.set_value("campaign", "version", SAVE_VERSION)
 	cfg.set_value("campaign", "credits", credits)
 	cfg.set_value("campaign", "missions_done", missions_done)
 	cfg.set_value("campaign", "mission_index", mission_index)
@@ -175,6 +178,8 @@ func save_campaign() -> bool:
 func load_campaign() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
+		return false
+	if int(cfg.get_value("campaign", "version", 0)) != SAVE_VERSION:
 		return false
 	credits = int(cfg.get_value("campaign", "credits", START_CREDITS))
 	missions_done = int(cfg.get_value("campaign", "missions_done", 0))
