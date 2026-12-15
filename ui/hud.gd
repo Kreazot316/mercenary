@@ -81,6 +81,8 @@ func _draw():
 	label_at(42,bottom-15,"Q   /   Приказ бойца · "+u.ORDERS[u.order]+("   ·   G / Стимулятор x%d" % u.stim_charges if u.stim_charges > 0 else ""),15,MUTED)
 	panel(size.x-296,bottom-82,270,82)
 	label_at(size.x-279,bottom-49,u.weapon.title,18,MINT)
+	if u.weapon != null and u.weapon.effect_id == "disrupt":
+		label_at(size.x-279,bottom-30,"ЭМП  /  СБОЙ ОРУЖИЯ",11,Color("8fffe9"))
 	label_at(size.x-279,bottom-14,"%02d  /  %03d" % [u.ammo,u.reserve],26)
 	if u.weapon != null and u.weapon.heat_per_shot > 0:
 		panel(size.x-279,bottom-76,180,4,Color("374860"))
@@ -175,10 +177,19 @@ func objective(u, c: Vector2):
 	label_at(x+262,155,"%d кр." % Campaign.credits,15,MINT)
 	if m.phase==m.Phase.DEFEND:
 		panel(x,174,356*m.progress/m.definition.objective_time,5,MINT)
+	var intel_line := "ДАННЫЕ ИЗВЛЕЧЕНЫ  ·  +%d кр." % m.definition.intel_reward
+	if !m.intel_recovered:
+		var intel_distance: float = u.position.distance_to(m.definition.intel_point)
+		if intel_distance <= B.USE_RADIUS:
+			intel_line = "[ E ] ИЗЪЯТЬ ДАННЫЕ  ·  +%d кр." % m.definition.intel_reward
+		else:
+			intel_line = "ДАННЫЕ  ·  %.0f м  ·  +%d кр." % [intel_distance,m.definition.intel_reward]
+	panel(x,184,356,32,Color("081622e8"))
+	label_at(x+15,205,intel_line,14,Color("8fffe9"))
 	if m.runner:
-		panel(x,184,356,40)
-		label_at(x+15,210,"Остановите вызов подкрепления",17,RED)
-		panel(x,220,356*m.panel_time/B.PANEL_TIME,4,RED)
+		panel(x,224,356,40)
+		label_at(x+15,250,"Остановите вызов подкрепления",17,RED)
+		panel(x,260,356*m.panel_time/B.PANEL_TIME,4,RED)
 	if m.detection>0 and !game.menu:
 		panel(c.x-75,c.y-107,150,6,INK)
 		panel(c.x-75,c.y-107,150*m.detection,6,RED if m.detection>=1 else Color("ffc352"))

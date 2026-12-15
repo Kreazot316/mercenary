@@ -82,7 +82,7 @@ func _ready():
 		squad.append(u)
 		u.profile = profile
 		u.role = profile.role
-		u.max_hp = profile.max_hp
+		u.max_hp = profile.effective_max_hp()
 		u.hp = profile.deployment_hp()
 		u.speed = profile.speed
 		u.accent = profile.accent
@@ -285,6 +285,11 @@ func finalize_result():
 	result.duration = elapsed
 	result.mission_index_used = mission_used_index
 	result.territory_id = int(mission.definition.territory_id)
+	result.intel_recovered = mission.intel_recovered
+	result.bonus_reward = int(mission.definition.intel_reward)
+	result.contractor_faction = int(mission.definition.contractor_faction)
+	if result.territory_id >= 0 and result.territory_id < WorldMap.COUNT:
+		result.target_faction = Campaign.world_map.controller_of(result.territory_id)
 	for member in squad:
 		var stable_id: String = member.profile.stable_id if member.profile != null else member.uid
 		result.participant_ids.append(stable_id)
@@ -318,6 +323,12 @@ func finalize_result():
 		detail += " · Потери: " + ", ".join(PackedStringArray(lost_names))
 	if !wounded_names.is_empty():
 		detail += " · Раненые: " + ", ".join(PackedStringArray(wounded_names))
+	if result.intel_recovered and result.outcome != MissionResult.OUTCOME_DEFEAT:
+		detail += " · Разведданные: +%d кр." % result.bonus_reward
+	for faction_id in result.reputation_changes:
+		var delta: int = int(result.reputation_changes[faction_id])
+		var sign: String = "+" if delta > 0 else ""
+		detail += " · %s %s%d" % [Campaign.faction_name(int(faction_id)), sign, delta]
 	result_summary = "%s · Врагов уничтожено: %d · Награда: %d кр. · Казна: %d кр.%s" % [headline, result.enemies_killed, reward, Campaign.credits, detail]
 
 func choose_group(include_active: bool):
@@ -493,13 +504,24 @@ func _physics_process(dt):
 			label.position = member.marked.position+Vector3.UP*2.2
 			label.show()
 
-func effect(muzzle: Marker3D, end: Vector3, impact: bool):
+func effect(muzzle: Marker3D, end: Vector3, impact: bool, ammo_type: String = "ballistic", effect_id: String = ""):
+	var beam_tint := Color("ffc35e")
+	if ammo_type == "energy":
+		beam_tint = Color("71f3ff")
 	var line := Tracer.new()
 	add_child(line)
-	line.setup(muzzle,end)
+	line.setup(muzzle,end,beam_tint)
 	if impact:
-		var spark := S.box(self,end,Vector3.ONE*0.12,Color("ffea92"),true)
+		var spark_size := 0.17 if effect_id == "disrupt" else 0.12
+		var spark := S.box(self,end,Vector3.ONE*spark_size,Color("b8ffff") if effect_id == "disrupt" else Color("ffea92"),true)
 		create_tween().tween_property(spark,"scale",Vector3.ZERO,0.15).finished.connect(spark.queue_free)
+		if effect_id == "disrupt":
+			for i in range(4):
+				var angle := TAU*float(i)/4.0
+				var offset := Vector3(cos(angle)*0.12,sin(angle)*0.12,0)
+				var arc := S.box(self,end+offset,Vector3(0.025,0.025,0.18),Color("73efff"),true)
+				arc.rotation = Vector3(angle*0.5,angle,angle*0.7)
+				create_tween().tween_property(arc,"scale",Vector3(0.15,0.15,0.15),0.12).finished.connect(arc.queue_free)
 	get_tree().create_timer(0.055).timeout.connect(line.queue_free)
 
 func smoke_test():
@@ -703,7 +725,7 @@ func smoke_test():
 	assert(Campaign.battle_mission_index() == 0)
 	Campaign.selected_mission_index = -1
 	assert(Campaign.battle_mission_index() == 1)
-	var next_def: Resource = Campaign.current_definition()
+	var next_def: RefCounted = Campaign.current_definition()
 	assert(next_def.mission_id == "sabotage12" and next_def.objective_point == Vector3(0,0,-17))
 	# Faction matrix: civilians are nobody's target and take no damage.
 	var civ = units[units.size()-1]

@@ -5,7 +5,7 @@ extends RefCounted
 
 const Definition = preload("res://world/mission_definition.gd")
 
-static func relay07() -> Resource:
+static func relay07() -> RefCounted:
 	var d = Definition.new()
 	d.mission_id = "relay07"
 	d.code = "07"
@@ -20,9 +20,12 @@ static func relay07() -> Resource:
 	d.objective_time = 30.0
 	d.defense_radius = 5.0
 	d.territory_id = 5
+	d.intel_point = Vector3(-15, 0, 12)
+	d.intel_reward = 250
+	d.contractor_faction = 0
 	return d
 
-static func sabotage() -> Resource:
+static func sabotage() -> RefCounted:
 	# Тот же комплекс, противоположный конец карты: пройти насквозь к реактору на севере,
 	# удержать заряд под огнём резерва и вернуться к той же точке эвакуации на юге.
 	var d = Definition.new()
@@ -39,11 +42,14 @@ static func sabotage() -> Resource:
 	d.objective_time = 20.0
 	d.defense_radius = 4.0
 	d.territory_id = 1
+	d.intel_point = Vector3(15, 0, -8)
+	d.intel_reward = 300
+	d.contractor_faction = 0
 	return d
 
 static func all() -> Array:
 	return [relay07(), sabotage()]
 
-static func by_index(index: int) -> Resource:
+static func by_index(index: int) -> RefCounted:
 	var list: Array = all()
 	return list[posmod(index, list.size())]

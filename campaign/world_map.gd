@@ -101,19 +101,19 @@ func tick_week() -> Array:
 	return captured
 
 ## Влияние исхода операции игрока на карту. Победа передаёт целевую территорию
-## наёмникам заказчика (Индустриальный союз) и ослабляет соседних врагов;
-## отступление/поражение ослабляют саму территорию. Дальше идёт обычный ход войны.
-func apply_operation(territory_id: int, outcome: int) -> void:
+## фракции-заказчику и ослабляет соседних противников; неудача истощает регион.
+func apply_operation(territory_id: int, outcome: int, contractor_faction: int = IND) -> void:
 	if territory_id < 0 or territory_id >= COUNT:
 		return
+	var beneficiary := contractor_faction if contractor_faction in [IND, COLLECTIVE, HEIR] else IND
 	var target: Dictionary = territories[territory_id]
 	if outcome == MissionResult.OUTCOME_VICTORY:
-		target["controller"] = IND
+		target["controller"] = beneficiary
 		target["cooldown"] = 3
 		target["strength"] = mini(95, int(target["strength"]) + 15)
 		for n_id in target["neighbors"]:
 			var neighbor: Dictionary = territories[int(n_id)]
-			if int(neighbor["controller"]) != IND:
+			if int(neighbor["controller"]) != beneficiary:
 				neighbor["strength"] = maxi(10, int(neighbor["strength"]) - 10)
 	elif outcome == MissionResult.OUTCOME_RETREAT:
 		target["strength"] = maxi(10, int(target["strength"]) - 5)

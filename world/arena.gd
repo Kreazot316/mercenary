@@ -21,6 +21,18 @@ func solid(pos: Vector3, size: Vector3, tint: Color):
 	body.add_child(collider)
 	return body
 
+func beacon_pylon(pos: Vector3, tint: Color) -> void:
+	S.box(self,pos+Vector3.UP*1.7,Vector3(0.24,3.4,0.24),Color("263746"))
+	S.box(self,pos+Vector3.UP*3.08,Vector3(0.72,0.12,0.55),Color("405767"))
+	S.box(self,pos+Vector3.UP*3.18,Vector3(0.48,0.08,0.34),tint,true)
+	var light := OmniLight3D.new()
+	light.position = pos+Vector3.UP*3.1
+	light.light_color = tint
+	light.light_energy = 1.1
+	light.omni_range = 6.5
+	light.shadow_enabled = false
+	add_child(light)
+
 func block(x: float, z: float, w: float, d: float, h: float):
 	var extent := Vector2(w,d)
 	blocked.append(Rect2(Vector2(x,z)-extent/2, extent).grow(0.45))
@@ -33,16 +45,32 @@ func _ready():
 	add_child(sun)
 	sun.rotation_degrees = Vector3(-52,-32,0)
 	sun.shadow_enabled = true
-	sun.light_energy = 1.15
+	sun.light_energy = 1.25
+	sun.light_color = Color("ffe1bd")
 	var sky := WorldEnvironment.new()
 	sky.environment = Environment.new()
 	sky.environment.background_mode = Environment.BG_COLOR
-	sky.environment.background_color = Color("90c4d9")
+	sky.environment.background_color = Color("7699ae")
 	sky.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	sky.environment.ambient_light_color = Color("d2e6ff")
-	sky.environment.ambient_light_energy = 0.53
+	sky.environment.ambient_light_color = Color("b9d8e7")
+	sky.environment.ambient_light_energy = 0.57
+	sky.environment.fog_enabled = true
+	sky.environment.fog_light_color = Color("9dbdca")
+	sky.environment.fog_density = 0.003
+	sky.environment.glow_enabled = true
+	sky.environment.glow_intensity = 0.42
+	sky.environment.glow_strength = 0.82
+	sky.environment.glow_bloom = 0.035
 	add_child(sky)
 	solid(Vector3(0,-0.25,0),Vector3(42,0.5,50),Color("697d87"))
+	# Subtle plate seams and route markings break up the broad concrete floor.
+	for x in range(-18,19,6):
+		S.box(self,Vector3(x,0.008,0),Vector3(0.018,0.012,48),Color("829198"))
+	for z in range(-20,21,5):
+		S.box(self,Vector3(0,0.008,z),Vector3(40,0.012,0.018),Color("829198"))
+	S.box(self,Vector3(0,0.019,19.0),Vector3(4.2,0.014,0.09),Color("ffbf5b"),true)
+	for entry in [[Vector3(-18,0,-21),Color("57f5d6")],[Vector3(18,0,-21),Color("ffac40")],[Vector3(-18,0,21),Color("ffac40")],[Vector3(18,0,21),Color("57f5d6")]]:
+		beacon_pylon(entry[0],entry[1])
 	for side in [-1,1]:
 		block(side*20.5,0,1,50,5)
 		block(0,side*24.5,40,1,5)

@@ -13,6 +13,7 @@ const WorldMap = preload("res://campaign/world_map.gd")
 const SAVE_PATH := "user://campaign.cfg"
 # Версия формата сейва: при несовпадении кампания начинается заново, а не читается криво.
 const SAVE_VERSION := 1
+const FACTION_LABELS := {0: "Индустриальный союз", 1: "Коллектив", 2: "Наследники"}
 const SQUAD_SIZE := 4
 const MAX_ROSTER := 8
 const START_CREDITS := 500
@@ -35,7 +36,11 @@ var missions_done: int = 0
 var mission_index: int = 0
 # Выбор брифинга на следующую операцию; -1 = идти по прогрессии побед.
 var selected_mission_index: int = -1
+# Территория выбранного контракта; -1 означает стандартную область операции.
+var selected_contract_territory: int = -1
 var next_recruit: int = 1
+# Отношение трёх сил к компании (от -100 до +100); влияет на контрактные выплаты.
+var reputation: Dictionary = {}
 # Война на глобальной карте идёт и без игрока: неделя на каждую операцию.
 var world_map = WorldMap.new()
 var _smoke: bool = false
@@ -51,14 +56,35 @@ func reset_campaign() -> void:
 	missions_done = 0
 	mission_index = 0
 	selected_mission_index = -1
+	selected_contract_territory = -1
 	next_recruit = 1
+	reputation = {WorldMap.IND: 0, WorldMap.COLLECTIVE: 0, WorldMap.HEIR: 0}
 	world_map = WorldMap.new()
+
+func faction_name(faction_id: int) -> String:
+	return str(FACTION_LABELS.get(faction_id, "Спорные земли"))
+
+func faction_reputation(faction_id: int) -> int:
+	return int(reputation.get(faction_id, 0))
+
+func _change_reputation(faction_id: int, amount: int, changes: Dictionary) -> void:
+	if not FACTION_LABELS.has(faction_id) or amount == 0:
+		return
+	var old_value := faction_reputation(faction_id)
+	var new_value := clampi(old_value + amount, -100, 100)
+	if new_value == old_value:
+		return
+	reputation[faction_id] = new_value
+	changes[faction_id] = int(changes.get(faction_id, 0)) + new_value - old_value
 
 func battle_mission_index() -> int:
 	return selected_mission_index if selected_mission_index >= 0 else mission_index
 
-func current_definition() -> Resource:
-	return Missions.by_index(battle_mission_index())
+func current_definition() -> RefCounted:
+	var definition = Missions.by_index(battle_mission_index())
+	if selected_contract_territory >= 0:
+		definition.set("territory_id", selected_contract_territory)
+	return definition
 
 ## Лечение между операциями. DOWNED в ростер попадает только из старых сейвов;
 ## живые раненые после боя имеют статус WOUNDED.
@@ -108,11 +134,15 @@ func deployed_squad() -> Array:
 		ready = deployable()
 	return ready.slice(0, mini(SQUAD_SIZE, ready.size()))
 
-## Применить итог боя к ростеру. Возвращает выплаченную награду.
-func record_result(result: Resource) -> int:
+## Применить итог боя к ростеру, фронту и отношениям с фракциями.
+## Возвращает общую выплату, включая контрактную надбавку и найденные данные.
+func record_result(result: RefCounted) -> int:
 	missions_done += 1
-	if result.territory_id >= 0:
-		world_map.apply_operation(result.territory_id, result.outcome)
+	if result.territory_id >= 0 and result.territory_id < WorldMap.COUNT:
+		if result.target_faction < 0:
+			result.target_faction = world_map.controller_of(result.territory_id)
+		world_map.apply_operation(result.territory_id, result.outcome, result.contractor_faction)
+	selected_contract_territory = -1
 	world_map.tick_week()
 	if result.outcome == MissionResult.OUTCOME_VICTORY:
 		if result.mission_index_used >= 0:
@@ -124,14 +154,41 @@ func record_result(result: Resource) -> int:
 		reward = REWARD_VICTORY
 	elif result.outcome == MissionResult.OUTCOME_RETREAT:
 		reward = REWARD_RETREAT
+	# Good standing increases future contract pay; bad standing makes riskier work
+	# less attractive. The cap keeps the first economy step useful and predictable.
+	var standing_before := faction_reputation(result.contractor_faction)
+	var pay_modifier := clampf(float(standing_before) / 100.0 * 0.3, -0.25, 0.25)
+	reward += roundi(float(reward) * pay_modifier)
+	if result.intel_recovered and result.outcome != MissionResult.OUTCOME_DEFEAT:
+		reward += maxi(0, result.bonus_reward)
 	result.reward = reward
 	credits += reward
+	var changes: Dictionary = {}
+	if result.outcome == MissionResult.OUTCOME_VICTORY:
+		_change_reputation(result.contractor_faction, 8, changes)
+		if result.target_faction != result.contractor_faction:
+			_change_reputation(result.target_faction, -6, changes)
+	elif result.outcome == MissionResult.OUTCOME_RETREAT:
+		_change_reputation(result.contractor_faction, -2, changes)
+		if result.target_faction >= 0 and result.target_faction != result.contractor_faction:
+			_change_reputation(result.target_faction, 1, changes)
+	else:
+		_change_reputation(result.contractor_faction, -5, changes)
+		if result.target_faction >= 0 and result.target_faction != result.contractor_faction:
+			_change_reputation(result.target_faction, 4, changes)
+	result.reputation_changes = changes
 	for stable_id in result.participant_ids:
 		var p: Resource = profile_by_id(stable_id)
 		if p == null:
 			continue
 		p.missions += 1
-		p.experience += int(result.shots_by_id.get(stable_id, 0)) / 10
+		var mission_xp: int = int(float(result.shots_by_id.get(stable_id, 0)) / 10.0)
+		if stable_id not in result.squad_lost:
+			if result.outcome == MissionResult.OUTCOME_VICTORY:
+				mission_xp += 8
+			elif result.outcome == MissionResult.OUTCOME_RETREAT:
+				mission_xp += 4
+		p.experience += mission_xp
 		if stable_id in result.squad_lost:
 			p.status = Profile.STATUS_DEAD
 		elif stable_id in result.squad_wounded:
@@ -156,6 +213,7 @@ func save_campaign() -> bool:
 	cfg.set_value("campaign", "missions_done", missions_done)
 	cfg.set_value("campaign", "mission_index", mission_index)
 	cfg.set_value("campaign", "next_recruit", next_recruit)
+	cfg.set_value("campaign", "reputation", [faction_reputation(WorldMap.IND), faction_reputation(WorldMap.COLLECTIVE), faction_reputation(WorldMap.HEIR)])
 	cfg.set_value("world", "controllers", world_map.serialize_controllers())
 	cfg.set_value("world", "strengths", world_map.serialize_strengths())
 	cfg.set_value("world", "week", world_map.week)
@@ -185,6 +243,12 @@ func load_campaign() -> bool:
 	missions_done = int(cfg.get_value("campaign", "missions_done", 0))
 	mission_index = int(cfg.get_value("campaign", "mission_index", 0))
 	next_recruit = int(cfg.get_value("campaign", "next_recruit", 1))
+	var saved_reputation: Array = cfg.get_value("campaign", "reputation", [0, 0, 0])
+	reputation = {
+		WorldMap.IND: clampi(int(saved_reputation[0]) if saved_reputation.size() > 0 else 0, -100, 100),
+		WorldMap.COLLECTIVE: clampi(int(saved_reputation[1]) if saved_reputation.size() > 1 else 0, -100, 100),
+		WorldMap.HEIR: clampi(int(saved_reputation[2]) if saved_reputation.size() > 2 else 0, -100, 100),
+	}
 	var saved_controllers: Array = cfg.get_value("world", "controllers", [])
 	var saved_strengths: Array = cfg.get_value("world", "strengths", [])
 	world_map.deserialize(saved_controllers, saved_strengths, int(cfg.get_value("world", "week", 0)))

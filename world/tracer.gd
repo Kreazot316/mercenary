@@ -4,12 +4,14 @@ const S = preload("res://world/shapes.gd")
 
 var muzzle: Marker3D
 var endpoint: Vector3
+var tint := Color("ffc35e")
 var lifetime := 0.055
 
-func setup(source: Marker3D, end: Vector3):
+func setup(source: Marker3D, end: Vector3, tint_in: Color):
 	muzzle = source
 	endpoint = end
-	S.box(self,Vector3.ZERO,Vector3(0.017,0.017,1),Color("ffc35e"),true)
+	tint = tint_in
+	S.box(self,Vector3.ZERO,Vector3(0.017,0.017,1),tint,true)
 	update_line()
 
 func _process(dt):
