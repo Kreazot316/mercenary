@@ -1,0 +1,22 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://combat/weapon.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Рой / PDW"
+damage = 19
+rounds_per_second = 9.5
+reach = 72
+capacity = 32
+reload_seconds = 1.7
+spread_hip = 1.4
+spread_aim = 0.72
+spread_movement = 1.0
+spread_per_shot = 0.18
+spread_limit = 1.35
+spread_recovery = 1.8
+kick_deg = 0.5
+reserve = 192
+zoom_fov = 51
+ammo_type = "energy"

@@ -18,7 +18,9 @@ const WorldMap = preload("res://campaign/world_map.gd")
 const RIFLE = preload("res://combat/rifle.tres")
 const HEAVY = preload("res://combat/heavy.tres")
 const LONG = preload("res://combat/long.tres")
+const COLLECTIVE_GEAR = preload("res://combat/collective.tres")
 const B = preload("res://combat/balance.gd")
+const BASE_ENEMIES := 8
 
 var handoff := 0.0
 var origin := Vector3.ZERO
@@ -38,7 +40,8 @@ var units := []
 var squad := []
 var active
 var driver := preload("res://combat/player.gd").new()
-var enemies := 8
+# All live combatants hostile to the player, including a third-party raiding force.
+var enemies := 0
 var finished := false
 var paused := false
 var retreated := false
@@ -70,6 +73,7 @@ func _ready():
 		Campaign.reset_campaign()
 	mission_used_index = Campaign.battle_mission_index()
 	mission = Operation.new(Campaign.current_definition())
+	var defender := Factions.from_campaign_faction(mission.definition.target_faction)
 	add_child(Arena.new())
 	add_child(mission)
 	var deployed: Array = Campaign.deployed_squad()
@@ -82,7 +86,7 @@ func _ready():
 		squad.append(u)
 		u.profile = profile
 		u.role = profile.role
-		u.max_hp = profile.max_hp
+		u.max_hp = profile.effective_max_hp()
 		u.hp = profile.deployment_hp()
 		u.speed = profile.speed
 		u.accent = profile.accent
@@ -91,40 +95,61 @@ func _ready():
 		tag.modulate = u.accent
 		prepare_label(tag)
 		hold_labels.append(tag)
-		u.setup(self,i,profile.display_name,0,profile.weapon_res)
-	for j in range(enemies):
+		u.setup(self,i,profile.display_name,Factions.PLAYER,profile.weapon_res)
+	var sabotage: bool = mission.definition.mission_id == "sabotage12"
+	var enemy_prefix := "Союз"
+	if defender == Factions.COLLECTIVE:
+		enemy_prefix = "Коллектив"
+	elif defender == Factions.HEIR:
+		enemy_prefix = "Наследник"
+	for j in range(BASE_ENEMIES):
 		var foe = Fighter.instantiate()
 		add_child(foe)
 		units.append(foe)
 		foe.position = Arena.SPAWNS[4+j]
-		var foe_gear = RIFLE
-		var sabotage: bool = mission.definition.mission_id == "sabotage12"
+		var foe_gear: Resource = RIFLE
+		var foe_role := "Штурмовик"
+		if defender == Factions.COLLECTIVE:
+			foe_gear = COLLECTIVE_GEAR
+			foe_role = "Энергоотряд"
+		elif defender == Factions.HEIR and j < 2:
+			foe_gear = LONG
+			foe_role = "Снайпер"
 		if sabotage and j >= 5:
 			foe_gear = HEAVY
-		foe.setup(self,4+j,"Дрон %d" % (4+j),1,foe_gear)
+			foe_role = "Пулемётчик"
+		foe.accent = Factions.accent_color(defender)
+		foe.role = foe_role
+		foe.setup(self,4+j,"%s %02d" % [enemy_prefix,j+1],defender,foe_gear)
 		if sabotage and j >= 5:
 			foe.max_hp = 130
 			foe.hp = foe.max_hp
 		foe.rotation.y = PI
 		foe.bot.configure_patrol(foe.position,j)
-	# Саботаж: машины Наследников у северных подходов враждебны всем.
-	if mission.definition.mission_id == "sabotage12":
+		enemies += 1
+	# Саботаж: в северных подходах появляется отдельный отряд снайперов.
+	# Если сама цель — Наследники, перехватчиками становятся бойцы Коллектива.
+	if sabotage:
+		var raider_faction := Factions.HEIR if defender != Factions.HEIR else Factions.COLLECTIVE
+		var raider_prefix := "Наследник" if raider_faction == Factions.HEIR else "Коллектив"
+		var raider_weapon: Resource = LONG if raider_faction == Factions.HEIR else COLLECTIVE_GEAR
 		for h in range(2):
-			var heir = Fighter.instantiate()
-			add_child(heir)
-			units.append(heir)
-			heir.position = [Vector3(-7,0,-14), Vector3(7,0,-14)][h]
-			heir.accent = Color("c0d6e0")
-			heir.role = "Снайпер"
-			heir.max_hp = B.HEIR_HP
-			heir.speed = B.HEIR_SPEED
-			heir.setup(self,30+h,"Наследник",Factions.HEIR,LONG)
-			heir.hp = heir.max_hp
-			heir.bot.home = heir.position
-			heir.bot.group = 3
-			heir.bot.number = h
-			heir.bot.patrol.assign([heir.position, heir.position])
-			heir.rotation.y = PI
+			var raider = Fighter.instantiate()
+			add_child(raider)
+			units.append(raider)
+			raider.position = [Vector3(-7,0,-14), Vector3(7,0,-14)][h]
+			raider.accent = Factions.accent_color(raider_faction)
+			raider.role = "Снайпер" if raider_faction == Factions.HEIR else "Разведчик"
+			raider.max_hp = B.HEIR_HP if raider_faction == Factions.HEIR else 100
+			raider.speed = B.HEIR_SPEED if raider_faction == Factions.HEIR else 5.0
+			raider.setup(self,30+h,"%s %02d" % [raider_prefix,h+1],raider_faction,raider_weapon)
+			raider.hp = raider.max_hp
+			raider.bot.home = raider.position
+			raider.bot.group = 3
+			raider.bot.number = h
+			raider.bot.patrol.assign([raider.position, raider.position])
+			raider.rotation.y = PI
+			enemies += 1
 	# Гражданские некомбатанты: не цели, при тревоге бегут к эвакуации.
 	for c in range(2):
 		var civ = Fighter.instantiate()
@@ -177,7 +202,7 @@ func prepare_label(tag: Label3D):
 	add_child(tag)
 
 func say(u, line: String, important := false):
-	if u.faction or (important and speech_time > 2.25):
+	if u.faction != Factions.PLAYER or (important and speech_time > 2.25):
 		return
 	if !important and (u.speech_delay > 0 or speech_time > 0.75):
 		return
@@ -213,11 +238,11 @@ func casualty(unit):
 	recipients.erase(unit)
 	if unit.profile != null:
 		unit.profile.status = Profile.STATUS_DEAD
-	if unit.faction == Factions.ENEMY:
-		enemies -= 1
+	if Factions.hostile(unit.faction,Factions.PLAYER):
+		enemies = maxi(0,enemies-1)
 		var survivors := []
 		for other in units:
-			if other.alive and other.faction and other.bot.group == unit.bot.group:
+			if other.alive and other.faction == unit.faction and other.bot.group == unit.bot.group:
 				survivors.append(other)
 		if survivors.size()==1:
 			survivors[0].bot.fallback = 3.5
@@ -285,6 +310,12 @@ func finalize_result():
 	result.duration = elapsed
 	result.mission_index_used = mission_used_index
 	result.territory_id = int(mission.definition.territory_id)
+	result.intel_recovered = mission.intel_recovered
+	result.bonus_reward = int(mission.definition.intel_reward)
+	result.contractor_faction = int(mission.definition.contractor_faction)
+	result.contract_reward = int(mission.definition.contract_reward)
+	if result.territory_id >= 0 and result.territory_id < WorldMap.COUNT:
+		result.target_faction = int(mission.definition.target_faction)
 	for member in squad:
 		var stable_id: String = member.profile.stable_id if member.profile != null else member.uid
 		result.participant_ids.append(stable_id)
@@ -318,6 +349,14 @@ func finalize_result():
 		detail += " · Потери: " + ", ".join(PackedStringArray(lost_names))
 	if !wounded_names.is_empty():
 		detail += " · Раненые: " + ", ".join(PackedStringArray(wounded_names))
+	if result.contract_paid > 0:
+		detail += " · Контракт: +%d кр." % result.contract_paid
+	if result.intel_recovered and result.outcome != MissionResult.OUTCOME_DEFEAT:
+		detail += " · Разведданные: +%d кр." % result.bonus_reward
+	for faction_id in result.reputation_changes:
+		var delta: int = int(result.reputation_changes[faction_id])
+		var sign: String = "+" if delta > 0 else ""
+		detail += " · %s %s%d" % [Campaign.faction_name(int(faction_id)), sign, delta]
 	result_summary = "%s · Врагов уничтожено: %d · Награда: %d кр. · Казна: %d кр.%s" % [headline, result.enemies_killed, reward, Campaign.credits, detail]
 
 func choose_group(include_active: bool):
@@ -493,18 +532,31 @@ func _physics_process(dt):
 			label.position = member.marked.position+Vector3.UP*2.2
 			label.show()
 
-func effect(muzzle: Marker3D, end: Vector3, impact: bool):
+func effect(muzzle: Marker3D, end: Vector3, impact: bool, ammo_type: String = "ballistic", effect_id: String = ""):
+	var beam_tint := Color("ffc35e")
+	if ammo_type == "energy":
+		beam_tint = Color("71f3ff")
 	var line := Tracer.new()
 	add_child(line)
-	line.setup(muzzle,end)
+	line.setup(muzzle,end,beam_tint)
 	if impact:
-		var spark := S.box(self,end,Vector3.ONE*0.12,Color("ffea92"),true)
+		var spark_size := 0.17 if effect_id == "disrupt" else 0.12
+		var spark := S.box(self,end,Vector3.ONE*spark_size,Color("b8ffff") if effect_id == "disrupt" else Color("ffea92"),true)
 		create_tween().tween_property(spark,"scale",Vector3.ZERO,0.15).finished.connect(spark.queue_free)
+		if effect_id == "disrupt":
+			for i in range(4):
+				var angle := TAU*float(i)/4.0
+				var offset := Vector3(cos(angle)*0.12,sin(angle)*0.12,0)
+				var arc := S.box(self,end+offset,Vector3(0.025,0.025,0.18),Color("73efff"),true)
+				arc.rotation = Vector3(angle*0.5,angle,angle*0.7)
+				create_tween().tween_property(arc,"scale",Vector3(0.15,0.15,0.15),0.12).finished.connect(arc.queue_free)
 	get_tree().create_timer(0.055).timeout.connect(line.queue_free)
 
 func smoke_test():
 	while !navigation_ready:
 		await get_tree().physics_frame
+	assert(enemies == BASE_ENEMIES)
+	assert(units[4].faction == Factions.from_campaign_faction(mission.definition.target_faction))
 	for action_name in ["move_forward", "fire", "aim", "pause", "orders", "switch_1", "switch_4", "retreat"]:
 		assert(InputMap.has_action(action_name) and not InputMap.action_get_events(action_name).is_empty())
 	for enemy in units.slice(4):
@@ -561,7 +613,7 @@ func smoke_test():
 	# Simulate lost contact while leaving paths, environment and movement active.
 	for unit in units:
 		unit.collision_layer = 0
-		if unit.faction:
+		if unit.faction != Factions.PLAYER and Factions.is_combatant(unit.faction):
 			unit.bot.reset()
 	guard.position.x += 1.3
 	guard.bot.state = guard.bot.State.ENGAGE
@@ -703,12 +755,16 @@ func smoke_test():
 	assert(Campaign.battle_mission_index() == 0)
 	Campaign.selected_mission_index = -1
 	assert(Campaign.battle_mission_index() == 1)
-	var next_def: Resource = Campaign.current_definition()
+	var next_def: RefCounted = Campaign.current_definition()
 	assert(next_def.mission_id == "sabotage12" and next_def.objective_point == Vector3(0,0,-17))
 	# Faction matrix: civilians are nobody's target and take no damage.
 	var civ = units[units.size()-1]
 	assert(civ.noncombatant and !civ.is_hostile_to(active) and !active.is_hostile_to(civ))
-	assert(Factions.hostile(Factions.HEIR, Factions.ENEMY) and Factions.hostile(Factions.HEIR, Factions.PLAYER) and !Factions.hostile(Factions.HEIR, Factions.HEIR))
+	assert(Factions.hostile(Factions.HEIR, Factions.ENEMY) and Factions.hostile(Factions.HEIR, Factions.COLLECTIVE) and Factions.hostile(Factions.HEIR, Factions.PLAYER))
+	assert(Factions.hostile(Factions.COLLECTIVE, Factions.ENEMY) and !Factions.hostile(Factions.COLLECTIVE, Factions.COLLECTIVE))
+	assert(Factions.from_campaign_faction(WorldMap.IND) == Factions.ENEMY)
+	assert(Factions.from_campaign_faction(WorldMap.COLLECTIVE) == Factions.COLLECTIVE)
+	assert(Factions.from_campaign_faction(WorldMap.HEIR) == Factions.HEIR)
 	assert(civ.bot.visible_target(civ) == null)
 	civ.take_damage(999,active)
 	assert(civ.alive)
@@ -724,6 +780,31 @@ func smoke_test():
 	op_map.apply_operation(5, MissionResult.OUTCOME_VICTORY)
 	assert(op_map.controller_of(5) == 0 and op_map.strength_of(5) > target_before)
 	assert(not op_map.contracts().is_empty())
+	var contract_map = WorldMap.new()
+	var open_offers: Array = contract_map.contracts(0)
+	assert(open_offers.size() == 3)
+	var offered_contractors: Dictionary = {}
+	for offer in open_offers:
+		assert(int(offer["operation_index"]) == 0)
+		assert(int(offer["target_faction"]) != int(offer["contractor_faction"]))
+		assert(int(offer["contract_reward"]) == WorldMap.contract_reward_for_strength(int(offer["target_strength"])))
+		offered_contractors[int(offer["contractor_faction"])] = true
+	assert(offered_contractors.has(WorldMap.IND) and offered_contractors.has(WorldMap.COLLECTIVE) and offered_contractors.has(WorldMap.HEIR))
+	var previous_map = Campaign.world_map
+	Campaign.world_map = contract_map
+	var selected_offer: Dictionary = open_offers[0]
+	Campaign.selected_contract_territory = int(selected_offer["territory_id"])
+	Campaign.selected_contractor_faction = int(selected_offer["contractor_faction"])
+	Campaign.selected_mission_index = int(selected_offer["operation_index"])
+	var contract_definition: RefCounted = Campaign.current_definition()
+	assert(contract_definition.territory_id == int(selected_offer["territory_id"]))
+	assert(contract_definition.contractor_faction == int(selected_offer["contractor_faction"]))
+	assert(contract_definition.target_faction == int(selected_offer["target_faction"]))
+	assert(contract_definition.contract_reward == int(selected_offer["contract_reward"]))
+	Campaign.selected_contract_territory = -1
+	Campaign.selected_contractor_faction = -1
+	Campaign.selected_mission_index = -1
+	Campaign.world_map = previous_map
 	assert(Campaign.world_map.controller_of(5) == 0)
 	var patient: Resource = Campaign.roster[1]
 	patient.status = Profile.STATUS_WOUNDED
@@ -738,5 +819,20 @@ func smoke_test():
 	squad[1].stim_charges = 1
 	assert(squad[1].use_stim() and squad[1].hp == 75 and squad[1].stim_charges == 0)
 	assert(!squad[1].use_stim())
-	print("SMOKE OK / detection, noise, local report, alarm panel, hold, extraction, campaign result, civilians, world map, contracts, shop, drone, stim")
+	var payout_test = MissionResult.new()
+	payout_test.outcome = MissionResult.OUTCOME_RETREAT
+	payout_test.contractor_faction = WorldMap.IND
+	payout_test.target_faction = WorldMap.HEIR
+	payout_test.contract_reward = 240
+	var credits_before_contract := Campaign.credits
+	var retreat_pay: int = Campaign.record_result(payout_test)
+	assert(payout_test.contract_paid > 0 and payout_test.contract_paid < payout_test.contract_reward)
+	assert(Campaign.credits == credits_before_contract + retreat_pay)
+	var defeat_test = MissionResult.new()
+	defeat_test.outcome = MissionResult.OUTCOME_DEFEAT
+	defeat_test.contractor_faction = WorldMap.IND
+	defeat_test.target_faction = WorldMap.HEIR
+	defeat_test.contract_reward = 240
+	assert(Campaign.record_result(defeat_test) == 0 and defeat_test.contract_paid == 0)
+	print("SMOKE OK / detection, noise, local report, alarm panel, hold, extraction, campaign result, civilians, world map, contracts and payouts, shop, drone, stim")
 	get_tree().quit()

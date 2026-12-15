@@ -38,6 +38,8 @@ var follow_point := Vector3.ZERO
 var marked: Node3D
 # Сенсорная метка оружия с effect_id=mark: до этого времени (по battle.elapsed) цель приоритетна для союзников.
 var sensor_mark_until := -1.0
+var disrupted_until := -1.0
+var disruption_visual: Node3D
 var alive := true
 # Боец игрока без сознания: жив, но не действует и не является целью.
 var downed := false
@@ -72,12 +74,48 @@ func setup(game, index: int, title: String, team: int, gear):
 	controller = bot
 	var paint := accent
 	var black := Color("192534")
+	var armor_trim := Color("40515d")
 	S.box($Armor,Vector3(0,1.08,0),Vector3(0.6,0.64,0.42),paint)
+	if Factions.is_combatant(faction):
+		# Layered chest plates, utility belt and hip pouches break up the flat color blocks.
+		S.box($Armor,Vector3(0,1.08,-0.238),Vector3(0.47,0.46,0.06),Color("263746"))
+		S.box($Armor,Vector3(0,1.08,-0.276),Vector3(0.35,0.34,0.025),Color("334955"))
+		S.box($Armor,Vector3(0,0.81,-0.23),Vector3(0.52,0.12,0.07),black)
+		for pouch_side in [-1,1]:
+			S.box($Armor,Vector3(pouch_side*0.28,0.84,-0.18),Vector3(0.13,0.18,0.22),armor_trim)
+			S.box($Armor,Vector3(pouch_side*0.28,0.84,-0.294),Vector3(0.09,0.08,0.025),paint,true)
 	S.box($Armor,Vector3(0,1.61,0),Vector3(0.43,0.43,0.42),black)
 	S.box($Armor,Vector3(0,1.65,0),Vector3(0.45,0.12,0.44),paint,true)
+	S.box($Armor,Vector3(0,1.66,-0.22),Vector3(0.27,0.075,0.035),Color("c6f5f2"),true)
+	S.box($Armor,Vector3(0,1.2,-0.305),Vector3(0.23,0.1,0.025),paint,true)
+	S.box($Armor,Vector3(0,0.91,-0.272),Vector3(0.34,0.045,0.025),Color("607989"))
+	match faction:
+		Factions.ENEMY:
+			S.box($Armor,Vector3(0,0.99,-0.305),Vector3(0.26,0.055,0.035),paint,true)
+		Factions.COLLECTIVE:
+			for stripe in [-1,1]:
+				S.box($Armor,Vector3(stripe*0.09,1.03,-0.305),Vector3(0.045,0.22,0.035),paint,true)
+		Factions.HEIR:
+			var crest_left := S.box($Armor,Vector3(-0.06,1.03,-0.305),Vector3(0.05,0.25,0.035),paint,true)
+			var crest_right := S.box($Armor,Vector3(0.06,1.03,-0.305),Vector3(0.05,0.25,0.035),paint,true)
+			crest_left.rotation.z = -0.38
+			crest_right.rotation.z = 0.38
 	for side in [-1,1]:
 		S.box($Armor,Vector3(side*0.17,0.4,0),Vector3(0.24,0.8,0.29),black)
+		S.box($Armor,Vector3(side*0.17,0.43,-0.18),Vector3(0.17,0.18,0.07),armor_trim)
+		S.box($Armor,Vector3(side*0.17,0.43,-0.22),Vector3(0.08,0.045,0.025),paint,true)
+		S.box($Armor,Vector3(side*0.17,0.07,-0.03),Vector3(0.29,0.14,0.37),Color("101a23"))
 		S.box($Armor,Vector3(side*0.35,1.19,-0.13),Vector3(0.16,0.25,0.52),paint)
+		S.box($Armor,Vector3(side*0.32,1.39,-0.06),Vector3(0.23,0.16,0.34),armor_trim)
+		S.box($Armor,Vector3(side*0.32,1.4,-0.245),Vector3(0.12,0.045,0.035),paint,true)
+	if Factions.is_combatant(faction):
+		# A compact radio pack gives the blocky silhouette a readable rear profile.
+		S.box($Armor,Vector3(0,1.13,0.245),Vector3(0.38,0.48,0.18),black)
+		S.box($Armor,Vector3(0,1.16,0.35),Vector3(0.22,0.30,0.045),armor_trim)
+		for pack_side in [-1,1]:
+			S.box($Armor,Vector3(pack_side*0.24,1.12,0.24),Vector3(0.12,0.31,0.16),Color("344652"))
+		S.box($Armor,Vector3(0.16,1.51,0.3),Vector3(0.025,0.35,0.025),paint)
+		S.box($Armor,Vector3(0.16,1.7,0.3),Vector3(0.07,0.07,0.07),paint,true)
 	S.box($Armor,Vector3(0.18,1.29,-0.52),Vector3(0.16,0.18,0.78),black)
 	S.box(model,Vector3.ZERO,Vector3(0.15,0.16,0.52),black)
 	S.box(model,Vector3(0,0.02,-0.34),Vector3(0.085,0.08,0.28),Color("435767"))
@@ -86,8 +124,18 @@ func setup(game, index: int, title: String, team: int, gear):
 		S.box(model,Vector3(0,0.13,0),Vector3(0.09,0.1,0.29),black)
 	elif gear != null and gear.capacity > 50:
 		S.box(model,Vector3(-0.09,-0.08,0),Vector3(0.19,0.18,0.23),Color("435767"))
-	flash = S.box(model.get_node("Muzzle"),Vector3(0,0,-0.04),Vector3(0.09,0.09,0.14),Color("ffd466"),true)
+	var muzzle_tint := Color("71f3ff") if gear != null and gear.ammo_type == "energy" else Color("ffd466")
+	if gear != null and gear.ammo_type == "energy":
+		S.box(model,Vector3(0,0.08,-0.34),Vector3(0.05,0.045,0.28),Color("71f3ff"),true)
+	flash = S.box(model.get_node("Muzzle"),Vector3(0,0,-0.04),Vector3(0.09,0.09,0.14),muzzle_tint,true)
 	flash.hide()
+	disruption_visual = Node3D.new()
+	disruption_visual.name = "DisruptionFlash"
+	$Armor.add_child(disruption_visual)
+	S.box(disruption_visual,Vector3(0,1.12,-0.245),Vector3(0.44,0.075,0.035),Color("8afaff"),true)
+	S.box(disruption_visual,Vector3(-0.24,1.2,-0.13),Vector3(0.055,0.25,0.04),Color("58eaff"),true)
+	S.box(disruption_visual,Vector3(0.24,1.2,-0.13),Vector3(0.055,0.25,0.04),Color("58eaff"),true)
+	disruption_visual.hide()
 	model.hide()
 	model.position = Vector3(0.26,-0.23,-0.5)
 
@@ -108,6 +156,8 @@ func possess(driver: RefCounted):
 func _physics_process(dt):
 	if !alive or battle.finished or battle.paused:
 		return
+	if disruption_visual != null:
+		disruption_visual.visible = battle.elapsed < disrupted_until
 	if downed:
 		tick_downed(dt)
 		wish = Vector3.ZERO
@@ -205,6 +255,8 @@ func spread_degrees() -> float:
 func fire(direction := Vector3.FORWARD, error := 0.0) -> bool:
 	if weapon == null or cooldown > 0 or reload_left > 0 or ammo <= 0 or overheated:
 		return false
+	if battle.elapsed < disrupted_until:
+		return false
 	battle.mission.noise(self)
 	ammo -= 1
 	shots_fired += 1
@@ -236,10 +288,19 @@ func fire(direction := Vector3.FORWARD, error := 0.0) -> bool:
 			victim.take_damage(weapon.damage,self)
 			if weapon.effect_id == "mark" and faction == Factions.PLAYER:
 				victim.sensor_mark_until = battle.elapsed + 6.0
+			elif weapon.effect_id == "disrupt" and victim.has_method("apply_disruption"):
+				victim.apply_disruption()
 	if controller != bot:
 		eyes.rotation.x = minf(1.48,eyes.rotation.x+deg_to_rad(weapon.kick_deg)*(0.55 if aiming else 1.0))
-	battle.effect(muzzle(),end,!hit.is_empty())
+	battle.effect(muzzle(),end,!hit.is_empty(),weapon.ammo_type,weapon.effect_id)
 	return true
+
+func apply_disruption() -> void:
+	if !alive or downed or noncombatant:
+		return
+	disrupted_until = maxf(disrupted_until, battle.elapsed + B.DISRUPT_TIME)
+	if disruption_visual != null:
+		disruption_visual.show()
 
 func take_damage(amount: int, source = null):
 	if !alive or downed or noncombatant:

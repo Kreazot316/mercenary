@@ -26,8 +26,16 @@ var missions: int = 0
 func is_deployable() -> bool:
 	return status != STATUS_DEAD and status != STATUS_DOWNED
 
+func veteran_rank() -> int:
+	# Три небольших ступени роста вместо тяжёлого дерева навыков.
+	return clampi(int(float(experience) / 35.0), 0, 3)
+
+func effective_max_hp() -> int:
+	return max_hp + veteran_rank() * 5
+
 func deployment_hp() -> int:
 	# Раненый выходит в бой ослабленным: долечивание — между операциями, за деньги.
+	var effective_hp := effective_max_hp()
 	if status == STATUS_WOUNDED or status == STATUS_DOWNED:
-		return int(float(max_hp) * 0.7)
-	return max_hp
+		return int(float(effective_hp) * 0.7)
+	return effective_hp
