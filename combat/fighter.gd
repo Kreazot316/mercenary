@@ -74,26 +74,48 @@ func setup(game, index: int, title: String, team: int, gear):
 	controller = bot
 	var paint := accent
 	var black := Color("192534")
+	var armor_trim := Color("40515d")
 	S.box($Armor,Vector3(0,1.08,0),Vector3(0.6,0.64,0.42),paint)
+	if Factions.is_combatant(faction):
+		# Layered chest plates, utility belt and hip pouches break up the flat color blocks.
+		S.box($Armor,Vector3(0,1.08,-0.238),Vector3(0.47,0.46,0.06),Color("263746"))
+		S.box($Armor,Vector3(0,1.08,-0.276),Vector3(0.35,0.34,0.025),Color("334955"))
+		S.box($Armor,Vector3(0,0.81,-0.23),Vector3(0.52,0.12,0.07),black)
+		for pouch_side in [-1,1]:
+			S.box($Armor,Vector3(pouch_side*0.28,0.84,-0.18),Vector3(0.13,0.18,0.22),armor_trim)
+			S.box($Armor,Vector3(pouch_side*0.28,0.84,-0.294),Vector3(0.09,0.08,0.025),paint,true)
 	S.box($Armor,Vector3(0,1.61,0),Vector3(0.43,0.43,0.42),black)
 	S.box($Armor,Vector3(0,1.65,0),Vector3(0.45,0.12,0.44),paint,true)
 	S.box($Armor,Vector3(0,1.66,-0.22),Vector3(0.27,0.075,0.035),Color("c6f5f2"),true)
-	S.box($Armor,Vector3(0,1.2,-0.215),Vector3(0.23,0.1,0.025),paint,true)
-	S.box($Armor,Vector3(0,0.94,-0.215),Vector3(0.34,0.045,0.025),Color("607989"))
+	S.box($Armor,Vector3(0,1.2,-0.305),Vector3(0.23,0.1,0.025),paint,true)
+	S.box($Armor,Vector3(0,0.91,-0.272),Vector3(0.34,0.045,0.025),Color("607989"))
 	match faction:
 		Factions.ENEMY:
-			S.box($Armor,Vector3(0,0.99,-0.24),Vector3(0.26,0.055,0.035),paint,true)
+			S.box($Armor,Vector3(0,0.99,-0.305),Vector3(0.26,0.055,0.035),paint,true)
 		Factions.COLLECTIVE:
 			for stripe in [-1,1]:
-				S.box($Armor,Vector3(stripe*0.09,1.03,-0.24),Vector3(0.045,0.22,0.035),paint,true)
+				S.box($Armor,Vector3(stripe*0.09,1.03,-0.305),Vector3(0.045,0.22,0.035),paint,true)
 		Factions.HEIR:
-			var crest_left := S.box($Armor,Vector3(-0.06,1.03,-0.24),Vector3(0.05,0.25,0.035),paint,true)
-			var crest_right := S.box($Armor,Vector3(0.06,1.03,-0.24),Vector3(0.05,0.25,0.035),paint,true)
+			var crest_left := S.box($Armor,Vector3(-0.06,1.03,-0.305),Vector3(0.05,0.25,0.035),paint,true)
+			var crest_right := S.box($Armor,Vector3(0.06,1.03,-0.305),Vector3(0.05,0.25,0.035),paint,true)
 			crest_left.rotation.z = -0.38
 			crest_right.rotation.z = 0.38
 	for side in [-1,1]:
 		S.box($Armor,Vector3(side*0.17,0.4,0),Vector3(0.24,0.8,0.29),black)
+		S.box($Armor,Vector3(side*0.17,0.43,-0.18),Vector3(0.17,0.18,0.07),armor_trim)
+		S.box($Armor,Vector3(side*0.17,0.43,-0.22),Vector3(0.08,0.045,0.025),paint,true)
+		S.box($Armor,Vector3(side*0.17,0.07,-0.03),Vector3(0.29,0.14,0.37),Color("101a23"))
 		S.box($Armor,Vector3(side*0.35,1.19,-0.13),Vector3(0.16,0.25,0.52),paint)
+		S.box($Armor,Vector3(side*0.32,1.39,-0.06),Vector3(0.23,0.16,0.34),armor_trim)
+		S.box($Armor,Vector3(side*0.32,1.4,-0.245),Vector3(0.12,0.045,0.035),paint,true)
+	if Factions.is_combatant(faction):
+		# A compact radio pack gives the blocky silhouette a readable rear profile.
+		S.box($Armor,Vector3(0,1.13,0.245),Vector3(0.38,0.48,0.18),black)
+		S.box($Armor,Vector3(0,1.16,0.35),Vector3(0.22,0.30,0.045),armor_trim)
+		for pack_side in [-1,1]:
+			S.box($Armor,Vector3(pack_side*0.24,1.12,0.24),Vector3(0.12,0.31,0.16),Color("344652"))
+		S.box($Armor,Vector3(0.16,1.51,0.3),Vector3(0.025,0.35,0.025),paint)
+		S.box($Armor,Vector3(0.16,1.7,0.3),Vector3(0.07,0.07,0.07),paint,true)
 	S.box($Armor,Vector3(0.18,1.29,-0.52),Vector3(0.16,0.18,0.78),black)
 	S.box(model,Vector3.ZERO,Vector3(0.15,0.16,0.52),black)
 	S.box(model,Vector3(0,0.02,-0.34),Vector3(0.085,0.08,0.28),Color("435767"))
