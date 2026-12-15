@@ -17,6 +17,7 @@ const START_CREDITS := 500
 const REWARD_VICTORY := 800
 const REWARD_RETREAT := 200
 const HEAL_COST := 150
+const RECRUIT_COST := 300
 
 const WEAPONS_BY_PATH := {
 	"res://combat/rifle.tres": preload("res://combat/rifle.tres"),
@@ -56,6 +57,32 @@ func battle_mission_index() -> int:
 
 func current_definition() -> Resource:
 	return Missions.by_index(battle_mission_index())
+
+## Лечение между операциями. DOWNED в ростер попадает только из старых сейвов;
+## живые раненые после боя имеют статус WOUNDED.
+func buy_heal(stable_id: String) -> bool:
+	var p: Resource = profile_by_id(stable_id)
+	if p == null:
+		return false
+	if p.status != Profile.STATUS_WOUNDED and p.status != Profile.STATUS_DOWNED:
+		return false
+	if credits < HEAL_COST:
+		return false
+	credits -= HEAL_COST
+	p.status = Profile.STATUS_FIT
+	if not _smoke:
+		save_campaign()
+	return true
+
+func buy_recruit() -> bool:
+	if credits < RECRUIT_COST or roster.size() >= MAX_ROSTER:
+		return false
+	credits -= RECRUIT_COST
+	roster.append(Roster.replacement(next_recruit))
+	next_recruit += 1
+	if not _smoke:
+		save_campaign()
+	return true
 
 func profile_by_id(stable_id: String) -> Resource:
 	for p in roster:

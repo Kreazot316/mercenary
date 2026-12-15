@@ -33,11 +33,35 @@ func _ready() -> void:
 	_label("MERCENARY  /  БРИФИНГ", Vector2(60, 36), 34, MINT)
 	_label("Казна: %d кр.    Операций выполнено: %d    Неделя войны: %d" % [Campaign.credits, Campaign.missions_done, Campaign.world_map.week], Vector2(60, 92), 18, MUTED)
 	_label("НАЁМНИКИ", Vector2(60, 140), 20, MINT)
+	var recruit_button := Button.new()
+	recruit_button.text = "Нанять · %d кр." % Campaign.RECRUIT_COST
+	recruit_button.position = Vector2(280, 134)
+	recruit_button.size = Vector2(230, 34)
+	recruit_button.add_theme_font_size_override("font_size", 16)
+	recruit_button.disabled = Campaign.credits < Campaign.RECRUIT_COST or Campaign.roster.size() >= Campaign.MAX_ROSTER
+	recruit_button.pressed.connect(func() -> void:
+		if Campaign.buy_recruit():
+			get_tree().reload_current_scene()
+	)
+	add_child(recruit_button)
 	var y := 176.0
 	for p in Campaign.roster:
 		var tint: Color = p.accent if p.status != Profile.STATUS_DEAD else RED
 		var line := "%s    %s    %s    Убийств: %d    Операций: %d" % [p.display_name, p.role, STATUS_NAMES[clampi(p.status, 0, 3)], p.kills, p.missions]
 		_label(line, Vector2(60, y), 18, tint)
+		if p.status == Profile.STATUS_WOUNDED or p.status == Profile.STATUS_DOWNED:
+			var heal_button := Button.new()
+			heal_button.text = "Лечить · %d кр." % Campaign.HEAL_COST
+			heal_button.position = Vector2(820, y - 4)
+			heal_button.size = Vector2(180, 30)
+			heal_button.add_theme_font_size_override("font_size", 15)
+			heal_button.disabled = Campaign.credits < Campaign.HEAL_COST
+			var sid: String = p.stable_id
+			heal_button.pressed.connect(func() -> void:
+				if Campaign.buy_heal(sid):
+					get_tree().reload_current_scene()
+			)
+			add_child(heal_button)
 		y += 34.0
 	_label("КАРТА ВОЙНЫ", Vector2(60, y + 24), 20, MINT)
 	var counts: Dictionary = Campaign.world_map.counts()

@@ -660,5 +660,14 @@ func smoke_test():
 	assert(op_map.controller_of(5) == 0 and op_map.strength_of(5) > target_before)
 	assert(not op_map.contracts().is_empty())
 	assert(Campaign.world_map.controller_of(5) == 0)
-	print("SMOKE OK / detection, noise, local report, alarm panel, hold, extraction, campaign result, civilians, world map")
+	var patient: Resource = Campaign.roster[1]
+	patient.status = Profile.STATUS_WOUNDED
+	Campaign.credits = 1000
+	assert(Campaign.buy_heal(patient.stable_id))
+	assert(patient.status == Profile.STATUS_FIT and Campaign.credits == 850)
+	Campaign.credits = 1000
+	var roster_before: int = Campaign.roster.size()
+	assert(Campaign.buy_recruit())
+	assert(Campaign.roster.size() == roster_before + 1 and Campaign.credits == 700)
+	print("SMOKE OK / detection, noise, local report, alarm panel, hold, extraction, campaign result, civilians, world map, contracts, shop")
 	get_tree().quit()
