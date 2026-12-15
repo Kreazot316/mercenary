@@ -29,7 +29,7 @@ func _build_default() -> void:
 	territories.clear()
 	week = 0
 	for i in range(COUNT):
-		var row: int = i / COLS
+		var row: int = floori(float(i)/float(COLS))
 		var col: int = i % COLS
 		var neighbors: Array[int] = []
 		for delta in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
@@ -126,9 +126,8 @@ static func contract_reward_for_strength(strength: int) -> int:
 	return 150 + clampi(strength, 0, 100) * 2
 
 ## Каждая сила предлагает контракт против слабейшего доступного соседа на фронте.
-## Северные цели — саботаж, остальные — штурм узла связи. Если операция ещё
-## закрыта, выбирается слабейшая цель из доступных; закрытый вариант остаётся
-## запасным, когда открытой цели у заказчика пока нет.
+## После первых двух операций тип задания зависит от сектора: извлечение,
+## спасение или устранение цели. Закрытые типы остаются запасом до их открытия.
 func contracts(max_operation_index: int = 1) -> Array:
 	var offers: Array = []
 	for contractor in [IND, COLLECTIVE, HEIR]:
@@ -144,7 +143,10 @@ func contracts(max_operation_index: int = 1) -> Array:
 				var target_faction := int(target["controller"])
 				if target_faction == contractor or target_faction == CONTESTED:
 					continue
-				var operation_index: int = 1 if int(n_id) / COLS == 0 else 0
+				var target_row: int = floori(float(n_id)/float(COLS))
+				var operation_index: int = 1 if target_row == 0 else 0
+				if max_operation_index >= 2 and target_row == 1:
+					operation_index = 2+posmod(int(n_id)+contractor,3)
 				var offer := {
 					"territory_id": int(n_id),
 					"territory_name": str(target["name"]),

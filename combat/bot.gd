@@ -16,7 +16,12 @@ var state := State.ORDER
 var memory := 0.0
 var last_seen := Vector3.ZERO
 var route := Vector3.INF
+var route_request := Vector3.INF
 var repath := 0.0
+var route_override_time := 0.0
+var stuck_time := 0.0
+var last_walk_position := Vector3.ZERO
+var walk_sampled := false
 var delay := 0.0
 var burst := 0
 var side := 1.0
@@ -30,14 +35,20 @@ var patrol: Array[Vector3] = []
 var scan_timer := 0.0
 var scanned = null
 
-func configure_patrol(spawn: Vector3, index: int):
+func configure_patrol(spawn: Vector3, index: int, waypoints: Array = []):
 	side = -1.0 if index%2 == 0 else 1.0
 	home = spawn
 	number = index
 	group = 0 if index<3 else (1 if index<5 else 2)
-	var corners := [Vector3(-6,0,12),Vector3(1,0,8),Vector3(9,0,6),
-		Vector3(-5,0,2),Vector3(6,0,1),Vector3(-8,0,-15),Vector3(2,0,-15),Vector3(9,0,-16)]
-	patrol.assign([corners[index],spawn])
+	var candidates: Array[Vector3] = []
+	for point in waypoints:
+		if point.distance_to(spawn)>6.0:
+			candidates.append(point)
+	if candidates.is_empty():
+		candidates = [Vector3(-6,0,12),Vector3(1,0,8),Vector3(9,0,6),
+			Vector3(-5,0,2),Vector3(6,0,1),Vector3(-8,0,-15),Vector3(2,0,-15),Vector3(9,0,-16)]
+	var patrol_target: Vector3 = candidates[posmod(index*3,candidates.size())]
+	patrol.assign([patrol_target,spawn])
 
 func investigate(point: Vector3, duration: float):
 	if state == State.ENGAGE or memory>0 or fallback>0:
@@ -100,7 +111,11 @@ func reset():
 	memory = 0
 	delay = B.REACTION
 	route = Vector3.INF
+	route_request = Vector3.INF
 	repath = 0
+	route_override_time = 0
+	stuck_time = 0
+	walk_sampled = false
 	burst = 0
 	state = State.ORDER
 	candidate = null
@@ -153,7 +168,7 @@ func tick(u, dt):
 			maneuver = Spacing.place(u,mission.panel_point,[])
 			recognition = 0
 			scan_timer = 0
-		walk(u,maneuver)
+		walk(u,maneuver,true,dt)
 		return
 	var enemy = observe(u,dt)
 	if u.faction != Factions.PLAYER and fallback>0:
@@ -161,7 +176,7 @@ func tick(u, dt):
 			state = State.FALLBACK
 			maneuver = Spacing.place(u,home,[])
 			scan_timer = 0
-		walk(u,maneuver)
+		walk(u,maneuver,true,dt)
 		return
 	if u.order == u.Order.ATTACK:
 		if enemy == u.marked:
@@ -186,18 +201,18 @@ func tick(u, dt):
 			u.destination = last_seen
 		var delta: Vector3 = enemy.eyes.global_position-u.eyes.global_position
 		if u.faction != Factions.PLAYER:
-			combat_move(u,delta)
+			combat_move(u,delta,dt)
 		elif u.order == u.Order.HOLD:
 			if u.position.distance_to(u.destination)>u.hold_radius:
 				cover_checked = false
-				walk(u,u.destination,false)
+				walk(u,u.destination,false,dt)
 			else:
 				if !cover_checked:
 					maneuver = hold_step(u,true)
 					cover_checked = true
-				walk(u,maneuver,false)
+				walk(u,maneuver,false,dt)
 		elif delta.length()>17 and u.order == u.Order.ATTACK:
-			walk(u,last_seen,false)
+			walk(u,last_seen,false,dt)
 		face(u,delta)
 		var sniper: bool = u.role == "Снайпер"
 		u.aiming = sniper
@@ -219,7 +234,7 @@ func tick(u, dt):
 			if state != State.ADVANCE:
 				state = State.ADVANCE
 				maneuver = Spacing.place(u,mission.approach_points[number],[])
-			walk(u,maneuver)
+			walk(u,maneuver,true,dt)
 			if u.position.distance_to(maneuver)<0.6:
 				face(u,mission.objective_point-u.position)
 		elif memory > 0:
@@ -234,29 +249,29 @@ func tick(u, dt):
 				if !mission.alarm:
 					goal = home+(goal-home).limit_length(7 if group==1 else 9)
 				maneuver = Spacing.place(u,goal,[])
-			walk(u,maneuver)
+			walk(u,maneuver,true,dt)
 		else:
 			if state != State.PATROL or u.position.distance_to(maneuver)<0.8 or decision <= 0:
 				state = State.PATROL
 				maneuver = Spacing.place(u,patrol[patrol_index],[])
 				patrol_index = (patrol_index+1)%patrol.size()
 				decision = 16
-			walk(u,maneuver)
+			walk(u,maneuver,true,dt)
 		return
 	if u.order == u.Order.HOLD and memory > 0 and u.position.distance_to(u.destination)<u.hold_radius:
 		if state != State.SEARCH:
 			state = State.SEARCH
 			maneuver = hold_step(u,false)
 			side *= -1
-		walk(u,maneuver)
+		walk(u,maneuver,true,dt)
 		face(u,last_seen-u.position)
 		return
 	state = State.ORDER
 	cover_checked = false
 	if u.order == u.Order.FOLLOW:
-		walk(u,u.follow_point)
+		walk(u,u.follow_point,true,dt)
 	else:
-		walk(u,u.destination)
+		walk(u,u.destination,true,dt)
 
 func hold_step(u, seek_cover: bool) -> Vector3:
 	var lateral: Vector3 = (last_seen-u.destination).cross(Vector3.UP).normalized()
@@ -288,7 +303,7 @@ func hold_step(u, seek_cover: bool) -> Vector3:
 			return point
 	return u.destination
 
-func combat_move(u, delta: Vector3):
+func combat_move(u, delta: Vector3, dt: float):
 	if number%2==0 and delta.length()<14 and delta.length()>6:
 		return
 	if decision <= 0:
@@ -307,7 +322,7 @@ func combat_move(u, delta: Vector3):
 			if other != u and other.alive and other.faction == u.faction:
 				occupied.append(other.position)
 		maneuver = Spacing.place(u,goal,occupied)
-	walk(u,maneuver,false)
+	walk(u,maneuver,false,dt)
 
 func face(u, direction: Vector3):
 	if direction.length_squared() < 0.001:
@@ -315,26 +330,72 @@ func face(u, direction: Vector3):
 	u.rotation.y = atan2(-direction.x,-direction.z)
 	u.eyes.rotation.x = asin(clampf(direction.normalized().y,-1,1))
 
-func walk(u, goal: Vector3, turn := true):
-	goal.y = 0
-	if goal.distance_squared_to(route)>0.01 or (repath <= 0 and u.agent.is_navigation_finished() and u.position.distance_to(goal)>0.4):
-		route = goal
+func _reachable_route_target(u,map: RID,goal: Vector3) -> Vector3:
+	var candidate := NavigationServer3D.map_get_closest_point(map,goal)
+	var path := NavigationServer3D.map_get_path(map,u.global_position,candidate,true)
+	if !path.is_empty() and path[-1].distance_to(candidate)<0.5:
+		return candidate
+	var fallback := Spacing.place(u,goal,[])
+	return NavigationServer3D.map_get_closest_point(map,fallback)
+
+func walk(u,goal: Vector3,turn := true,dt := 0.0):
+	var map: RID = u.agent.get_navigation_map()
+	if !map.is_valid() or NavigationServer3D.map_get_iteration_id(map)==0:
+		u.wish = Vector3.ZERO
+		return
+	var requested_goal := NavigationServer3D.map_get_closest_point(map,goal)
+	if route_request.distance_to(requested_goal)>0.25:
+		route_request = requested_goal
+		route_override_time = 0.0
+		route = _reachable_route_target(u,map,goal)
+		u.agent.target_position = route
 		repath = 0.35
-		u.agent.target_position = goal
+	if route_override_time>0.0:
+		route_override_time = maxf(0.0,route_override_time-dt)
+		if route_override_time<=0.0:
+			route = _reachable_route_target(u,map,goal)
+			u.agent.target_position = route
+			repath = 0.35
+	elif repath<=0.0 and u.agent.is_navigation_finished() and u.position.distance_to(route)>0.4:
+		route = _reachable_route_target(u,map,goal)
+		u.agent.target_position = route
+		repath = 0.35
 	var step: Vector3 = u.agent.get_next_path_position()-u.position
 	step.y = 0
 	var motion := Vector3.ZERO
-	if !u.agent.is_navigation_finished() and u.position.distance_to(goal)>0.16:
+	var wants_progress := !u.agent.is_navigation_finished() and u.position.distance_to(route)>0.6
+	if wants_progress:
 		motion = step.normalized()
 	for ally in u.battle.units:
 		if ally == u or !ally.alive or ally.faction != u.faction:
 			continue
+		if absf(u.position.y-ally.position.y)>1.15:
+			continue
 		var gap: Vector3 = u.position-ally.position
 		gap.y = 0
-		if gap.length()<1.45 and u.position.distance_to(goal)>0.3:
+		if gap.length()<1.45 and u.position.distance_to(route)>0.3:
 			motion += gap.normalized()*(1.45-gap.length())*1.25
 			if motion.length()<0.35 and step.length()>0.3:
 				motion += step.normalized().cross(Vector3.UP)*0.55
+	if walk_sampled and wants_progress:
+		var drift := Vector2(u.position.x-last_walk_position.x,u.position.z-last_walk_position.z).length()
+		stuck_time = stuck_time+dt if drift<0.025 else maxf(0.0,stuck_time-dt*2.0)
+	else:
+		stuck_time = maxf(0.0,stuck_time-dt*2.0)
+	last_walk_position = u.position
+	walk_sampled = true
+	if stuck_time>1.1 and route_override_time<=0.0:
+		stuck_time = 0.0
+		side *= -1.0
+		for offset in [Vector3(side*2.0,0,0),Vector3(0,0,side*2.0),Vector3(-side*2.0,0,0)]:
+			var detour := Spacing.place(u,u.global_position+offset,[])
+			if detour.distance_to(u.global_position)<0.8:
+				continue
+			route = detour
+			u.agent.target_position = detour
+			route_override_time = 1.35
+			repath = 0.35
+			break
 	u.wish = motion.limit_length()*u.speed*(0.5 if u.faction != Factions.PLAYER else 0.95)
 	if turn and motion.length()>0.1:
 		face(u,motion)

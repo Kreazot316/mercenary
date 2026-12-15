@@ -2,9 +2,12 @@ extends Node3D
 
 const Operation = preload("res://world/operation.gd")
 var mission
+var arena
 const Spacing = preload("res://combat/spacing.gd")
 const Tracer = preload("res://world/tracer.gd")
 const Arena = preload("res://world/arena.gd")
+const MissionDefinition = preload("res://world/mission_definition.gd")
+const Missions = preload("res://world/missions.gd")
 const S = preload("res://world/shapes.gd")
 const Fighter = preload("res://combat/fighter.tscn")
 const HUD = preload("res://ui/hud.gd")
@@ -74,7 +77,10 @@ func _ready():
 	mission_used_index = Campaign.battle_mission_index()
 	mission = Operation.new(Campaign.current_definition())
 	var defender := Factions.from_campaign_faction(mission.definition.target_faction)
-	add_child(Arena.new())
+	var map_seed := 57007 if "--smoke" in OS.get_cmdline_user_args() else int(Time.get_ticks_usec())
+	arena = Arena.new()
+	arena.configure(mission.definition,map_seed)
+	add_child(arena)
 	add_child(mission)
 	var deployed: Array = Campaign.deployed_squad()
 	for i in range(deployed.size()):
@@ -82,7 +88,7 @@ func _ready():
 		var u = Fighter.instantiate()
 		add_child(u)
 		units.append(u)
-		u.position = Arena.SPAWNS[i]
+		u.position = Arena.PLAYER_SPAWNS[i]
 		squad.append(u)
 		u.profile = profile
 		u.role = profile.role
@@ -97,6 +103,7 @@ func _ready():
 		hold_labels.append(tag)
 		u.setup(self,i,profile.display_name,Factions.PLAYER,profile.weapon_res)
 	var sabotage: bool = mission.definition.mission_id == "sabotage12"
+	var elimination: bool = mission.definition.objective_type == MissionDefinition.TYPE_ELIMINATE
 	var enemy_prefix := "Союз"
 	if defender == Factions.COLLECTIVE:
 		enemy_prefix = "Коллектив"
@@ -106,9 +113,9 @@ func _ready():
 		var foe = Fighter.instantiate()
 		add_child(foe)
 		units.append(foe)
-		foe.position = Arena.SPAWNS[4+j]
+		foe.position = mission.definition.objective_point if elimination and j == 0 else arena.enemy_spawns[j]
 		var foe_gear: Resource = RIFLE
-		var foe_role := "Штурмовик"
+		var foe_role := "Командир" if elimination and j == 0 else "Штурмовик"
 		if defender == Factions.COLLECTIVE:
 			foe_gear = COLLECTIVE_GEAR
 			foe_role = "Энергоотряд"
@@ -118,14 +125,20 @@ func _ready():
 		if sabotage and j >= 5:
 			foe_gear = HEAVY
 			foe_role = "Пулемётчик"
+		if elimination and j == 0:
+			foe_role = "Командир"
 		foe.accent = Factions.accent_color(defender)
 		foe.role = foe_role
 		foe.setup(self,4+j,"%s %02d" % [enemy_prefix,j+1],defender,foe_gear)
 		if sabotage and j >= 5:
 			foe.max_hp = 130
 			foe.hp = foe.max_hp
+		if elimination and j == 0:
+			foe.max_hp = 180
+			foe.hp = foe.max_hp
+			mission.register_objective_target(foe)
 		foe.rotation.y = PI
-		foe.bot.configure_patrol(foe.position,j)
+		foe.bot.configure_patrol(foe.position,j,arena.patrol_points)
 		enemies += 1
 	# Саботаж: в северных подходах появляется отдельный отряд снайперов.
 	# Если сама цель — Наследники, перехватчиками становятся бойцы Коллектива.
@@ -137,7 +150,7 @@ func _ready():
 			var raider = Fighter.instantiate()
 			add_child(raider)
 			units.append(raider)
-			raider.position = [Vector3(-7,0,-14), Vector3(7,0,-14)][h]
+			raider.position = arena.enemy_spawns[BASE_ENEMIES+h]
 			raider.accent = Factions.accent_color(raider_faction)
 			raider.role = "Снайпер" if raider_faction == Factions.HEIR else "Разведчик"
 			raider.max_hp = B.HEIR_HP if raider_faction == Factions.HEIR else 100
@@ -155,7 +168,7 @@ func _ready():
 		var civ = Fighter.instantiate()
 		add_child(civ)
 		units.append(civ)
-		civ.position = [Vector3(-10,0,13), Vector3(8,0,14)][c]
+		civ.position = arena.civilian_spawns[c]
 		civ.accent = Color("d8e6ee")
 		civ.noncombatant = true
 		civ.speed = 3.4
@@ -163,6 +176,7 @@ func _ready():
 		civ.controller = Civilian.new()
 		civ.controller.home = civ.position
 		civ.rotation.y = PI
+	mission.spawn_rescue_target()
 	# Дрон-разведчик принадлежит Эхо; если разведчика в отряде нет — дрона нет.
 	for member in squad:
 		if member.role == "Разведчик":
@@ -438,7 +452,7 @@ func _input(event):
 func pick_target():
 	var hit: Dictionary = active.trace(active.sight_origin()+active.sight_direction()*110,active.sight_origin())
 	if hit:
-		if pending == active.Order.MOVE and hit.normal.y > 0.9 and hit.position.y < 0.1:
+		if pending == active.Order.MOVE and hit.normal.y > 0.78:
 			issue(pending,hit.position)
 			return
 		if pending == active.Order.ATTACK and hit.collider is CharacterBody3D and active.is_hostile_to(hit.collider):
@@ -552,9 +566,147 @@ func effect(muzzle: Marker3D, end: Vector3, impact: bool, ammo_type: String = "b
 				create_tween().tween_property(arc,"scale",Vector3(0.15,0.15,0.15),0.12).finished.connect(arc.queue_free)
 	get_tree().create_timer(0.055).timeout.connect(line.queue_free)
 
+func _smoke_check_generated_layouts() -> void:
+	var seeds := [17,57007,314159]
+	for mission_index in range(Missions.all().size()):
+		for seed in seeds:
+			var test_arena = Arena.new()
+			test_arena.configure(Missions.by_index(mission_index),seed)
+			test_arena._ready()
+			assert(test_arena.platforms.size()==2)
+			assert(test_arena.enemy_spawns.size()==12)
+			assert(test_arena.civilian_spawns.size()==2)
+			assert(test_arena._critical_routes_connected())
+			test_arena.free()
+
+func _smoke_check_operation_variants() -> void:
+	var definitions: Array = Missions.all()
+	var expected_types := [MissionDefinition.TYPE_HOLD,MissionDefinition.TYPE_SABOTAGE,MissionDefinition.TYPE_RECOVER,MissionDefinition.TYPE_RESCUE,MissionDefinition.TYPE_ELIMINATE]
+	assert(definitions.size()==expected_types.size())
+	var previous_selection := Campaign.selected_mission_index
+	for index in range(definitions.size()):
+		Campaign.selected_mission_index = index
+		assert(Campaign.current_definition().objective_type==expected_types[index])
+	Campaign.selected_mission_index = previous_selection
+	var previous_mission = mission
+	var previous_position: Vector3 = active.position
+	var previous_squad_positions: Array[Vector3] = []
+	for member in squad:
+		previous_squad_positions.append(member.position)
+		member.position = Vector3(7,0,10)
+	var commander = units[4]
+	var commander_was_alive: bool = commander.alive
+	for definition in definitions:
+		var test_operation = Operation.new(definition)
+		add_child(test_operation)
+		mission = test_operation
+		active.position = definition.objective_point
+		var initial_hud: Dictionary = hud.objective_presentation(active)
+		var expected_initial: String = definition.objective_goal if definition.objective_type == MissionDefinition.TYPE_ELIMINATE else "[ E ]   "+definition.objective_verb
+		assert(initial_hud["text"]==expected_initial)
+		match definition.objective_type:
+			MissionDefinition.TYPE_HOLD:
+				test_operation.interact()
+				assert(test_operation.phase==test_operation.Phase.DEFEND and test_operation.alarm)
+				test_operation.tick(0.01)
+				var hold_defend_hud: Dictionary = hud.objective_presentation(active)
+				assert(str(hold_defend_hud["text"]).begins_with("УДЕРЖИВАТЬ ЗОНУ"))
+				test_operation.progress = definition.objective_time
+				test_operation.tick(0.01)
+				assert(test_operation.phase==test_operation.Phase.EXTRACT)
+			MissionDefinition.TYPE_SABOTAGE:
+				test_operation.interact()
+				assert(test_operation.phase==test_operation.Phase.DEFEND and test_operation.alarm)
+				test_operation.tick(0.01)
+				var sabotage_defend_hud: Dictionary = hud.objective_presentation(active)
+				assert(str(sabotage_defend_hud["text"]).begins_with("ЗАКРЕПИТЬ ЗАРЯД"))
+				test_operation.progress = definition.objective_time
+				test_operation.tick(0.01)
+				assert(test_operation.phase==test_operation.Phase.EXTRACT)
+				assert(test_operation.detonation_left>0.0 and test_operation.detonation_left<definition.detonation_time)
+			MissionDefinition.TYPE_RECOVER:
+				test_operation.interact()
+				assert(test_operation.objective_recovered and test_operation.phase==test_operation.Phase.EXTRACT and test_operation.alarm)
+			MissionDefinition.TYPE_RESCUE:
+				test_operation.spawn_rescue_target()
+				var hostage = test_operation.rescue_target
+				var hostage_start: Vector3 = hostage.position
+				hostage.controller.tick(hostage,0.1)
+				assert(hostage.position==hostage_start and hostage.controller.target==hostage_start)
+				test_operation.interact()
+				assert(test_operation.rescue_released and test_operation.phase==test_operation.Phase.EXTRACT)
+				var escort_hud: Dictionary = hud.objective_presentation(active)
+				assert(escort_hud["text"]=="СОПРОВОЖДАЙТЕ СВЯЗИСТА" and escort_hud["point"]==hostage.position)
+				hostage.controller.tick(hostage,0.1)
+				assert(hostage.controller.fleeing)
+				units.erase(hostage)
+				hostage.queue_free()
+			MissionDefinition.TYPE_ELIMINATE:
+				test_operation.register_objective_target(commander)
+				var target_hud: Dictionary = hud.objective_presentation(active)
+				assert(target_hud["point"]==commander.position and target_hud["text"]==definition.objective_goal)
+				commander.alive = false
+				test_operation.tick(0.01)
+				assert(test_operation.phase==test_operation.Phase.EXTRACT and test_operation.alarm)
+				var eliminate_extraction_hud: Dictionary = hud.objective_presentation(active)
+				assert(eliminate_extraction_hud["text"]=="ЭВАКУАЦИЯ ПОСЛЕ УСТРАНЕНИЯ")
+				commander.alive = commander_was_alive
+		if definition.objective_type == MissionDefinition.TYPE_HOLD:
+			var hold_extraction_hud: Dictionary = hud.objective_presentation(active)
+			assert(hold_extraction_hud["text"]=="ЭВАКУАЦИЯ")
+		elif definition.objective_type == MissionDefinition.TYPE_RECOVER:
+			var recover_extraction_hud: Dictionary = hud.objective_presentation(active)
+			assert(recover_extraction_hud["text"]=="ЭВАКУАЦИЯ С НОСИТЕЛЕМ")
+		elif definition.objective_type == MissionDefinition.TYPE_SABOTAGE:
+			var sabotage_extraction_hud: Dictionary = hud.objective_presentation(active)
+			assert(str(sabotage_extraction_hud["text"]).begins_with("ЭВАКУАЦИЯ  ·  ВЗРЫВ ЧЕРЕЗ "))
+		for marker_label in [test_operation.objective_marker,test_operation.exit_marker,test_operation.panel_marker,test_operation.intel_marker]:
+			marker_label.queue_free()
+		test_operation.queue_free()
+	mission = previous_mission
+	active.position = previous_position
+	for index in range(squad.size()):
+		squad[index].position = previous_squad_positions[index]
+	commander.alive = commander_was_alive
+
 func smoke_test():
 	while !navigation_ready:
 		await get_tree().physics_frame
+	_smoke_check_generated_layouts()
+	_smoke_check_operation_variants()
+	assert(arena.platforms.size() == 2)
+	assert(arena.ground_route_exists(mission.definition.exit_point,mission.definition.objective_point))
+	var nav_map: RID = active.agent.get_navigation_map()
+	for spawn in arena.enemy_spawns:
+		var spawn_path := NavigationServer3D.map_get_path(nav_map,active.global_position,spawn,true)
+		assert(!spawn_path.is_empty() and spawn_path[-1].distance_to(spawn)<0.5)
+	for spawn in arena.civilian_spawns:
+		var civilian_path := NavigationServer3D.map_get_path(nav_map,active.global_position,spawn,true)
+		assert(!civilian_path.is_empty() and civilian_path[-1].distance_to(spawn)<0.5)
+	var objective_path := NavigationServer3D.map_get_path(nav_map,active.global_position,mission.definition.objective_point,true)
+	var exit_path := NavigationServer3D.map_get_path(nav_map,active.global_position,mission.definition.exit_point,true)
+	assert(!objective_path.is_empty() and objective_path[-1].distance_to(mission.definition.objective_point)<0.5)
+	assert(!exit_path.is_empty() and exit_path[-1].distance_to(mission.definition.exit_point)<0.5)
+	if mission.definition.panel_enabled:
+		var panel_path := NavigationServer3D.map_get_path(nav_map,active.global_position,mission.definition.panel_point,true)
+		assert(!panel_path.is_empty() and panel_path[-1].distance_to(mission.definition.panel_point)<0.5)
+	var intel_path := NavigationServer3D.map_get_path(nav_map,active.global_position,mission.definition.intel_point,true)
+	assert(!intel_path.is_empty() and intel_path[-1].distance_to(mission.definition.intel_point)<0.5)
+	for platform in arena.platforms:
+		var deck_point: Vector3 = platform["top_point"]
+		var deck_path := NavigationServer3D.map_get_path(nav_map,active.global_position,deck_point,true)
+		var return_path := NavigationServer3D.map_get_path(nav_map,deck_point,active.global_position,true)
+		assert(!deck_path.is_empty() and deck_path[-1].distance_to(deck_point)<0.5)
+		assert(!return_path.is_empty() and return_path[-1].distance_to(active.global_position)<0.5)
+		var includes_upper_level := false
+		for path_point in deck_path:
+			if path_point.y>0.5:
+				includes_upper_level = true
+				break
+		assert(includes_upper_level)
+		var bot_target: Vector3 = units[4].bot._reachable_route_target(units[4],nav_map,deck_point)
+		var bot_path := NavigationServer3D.map_get_path(nav_map,units[4].global_position,bot_target,true)
+		assert(!bot_path.is_empty() and bot_path[-1].distance_to(bot_target)<0.5)
 	assert(enemies == BASE_ENEMIES)
 	assert(units[4].faction == Factions.from_campaign_faction(mission.definition.target_faction))
 	for action_name in ["move_forward", "fire", "aim", "pause", "orders", "switch_1", "switch_4", "retreat"]:
@@ -790,6 +942,12 @@ func smoke_test():
 		assert(int(offer["contract_reward"]) == WorldMap.contract_reward_for_strength(int(offer["target_strength"])))
 		offered_contractors[int(offer["contractor_faction"])] = true
 	assert(offered_contractors.has(WorldMap.IND) and offered_contractors.has(WorldMap.COLLECTIVE) and offered_contractors.has(WorldMap.HEIR))
+	var advanced_offers: Array = contract_map.contracts(4)
+	var has_new_operation := false
+	for offer in advanced_offers:
+		if int(offer["operation_index"])>=2:
+			has_new_operation = true
+	assert(has_new_operation)
 	var previous_map = Campaign.world_map
 	Campaign.world_map = contract_map
 	var selected_offer: Dictionary = open_offers[0]

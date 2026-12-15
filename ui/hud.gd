@@ -1,6 +1,7 @@
 extends Control
 
 const B = preload("res://combat/balance.gd")
+const MissionDefinition = preload("res://world/mission_definition.gd")
 const MINT = Color("57f5d6")
 const RED = Color("ff715b")
 const INK = Color("081622e8")
@@ -158,16 +159,46 @@ func _draw():
 	if game.notice_time>0 and !game.finished:
 		center(113,game.notice,18,MINT)
 
+func objective_presentation(u: Node3D) -> Dictionary:
+	var m = game.mission
+	var mission_type: String = m.definition.objective_type
+	var to_exit: bool = m.phase==m.Phase.EXTRACT
+	var point: Vector3 = m.exit_point
+	var text := "ЭВАКУАЦИЯ"
+	if !to_exit:
+		point = m.objective_point
+		text = m.definition.objective_goal
+		if mission_type == MissionDefinition.TYPE_ELIMINATE and m.objective_target != null and m.objective_target.alive:
+			point = m.objective_target.position
+	else:
+		match mission_type:
+			MissionDefinition.TYPE_SABOTAGE:
+				text = "ЭВАКУАЦИЯ  ·  ВЗРЫВ ЧЕРЕЗ %02d с" % ceili(m.detonation_left)
+			MissionDefinition.TYPE_RECOVER:
+				text = "ЭВАКУАЦИЯ С НОСИТЕЛЕМ"
+			MissionDefinition.TYPE_RESCUE:
+				if m.rescue_target != null and m.rescue_target.position.distance_to(m.exit_point)>B.EXIT_RADIUS:
+					point = m.rescue_target.position
+					text = "СОПРОВОЖДАЙТЕ СВЯЗИСТА"
+				else:
+					text = "ЭВАКУАЦИЯ СВЯЗИСТА"
+			MissionDefinition.TYPE_ELIMINATE:
+				text = "ЭВАКУАЦИЯ ПОСЛЕ УСТРАНЕНИЯ"
+	if m.phase==m.Phase.DEFEND:
+		if mission_type == MissionDefinition.TYPE_SABOTAGE:
+			text = ("ЗАКРЕПИТЬ ЗАРЯД" if m.defended else "ВЕРНУТЬСЯ К ЗАРЯДУ")+"   %02d с" % ceili(m.definition.objective_time-m.progress)
+		else:
+			text = ("УДЕРЖИВАТЬ ЗОНУ" if m.defended else "ВЕРНУТЬСЯ В ЗОНУ")+"   %02d с" % ceili(m.definition.objective_time-m.progress)
+	var distance: float = point.distance_to(u.position)
+	if !to_exit and m.phase==m.Phase.APPROACH and mission_type != MissionDefinition.TYPE_ELIMINATE and distance<=B.USE_RADIUS:
+		text = "[ E ]   " + m.definition.objective_verb
+	return {"point": point, "text": text, "distance": distance}
+
 func objective(u, c: Vector2):
 	var m = game.mission
-	var to_exit: bool = m.phase==m.Phase.EXTRACT
-	var point: Vector3 = m.exit_point if to_exit else m.objective_point
-	var distance: float = point.distance_to(u.position)
-	var text := "ЭВАКУАЦИЯ" if to_exit else m.definition.objective_goal
-	if m.phase==m.Phase.DEFEND:
-		text = ("УДЕРЖИВАТЬ ЗОНУ" if m.defended else "ВЕРНУТЬСЯ В ЗОНУ")+"   %02d с" % ceili(m.definition.objective_time-m.progress)
-	elif !to_exit and distance<=B.USE_RADIUS:
-		text = "[ E ]   " + m.definition.objective_verb
+	var presentation := objective_presentation(u)
+	var text: String = presentation["text"]
+	var distance: float = presentation["distance"]
 	var x := size.x-382
 	panel(x,73,356,106)
 	label_at(x+15,101,text,18,MINT)
@@ -175,7 +206,7 @@ func objective(u, c: Vector2):
 	var status := "ОБЩАЯ ТРЕВОГА" if m.alarm else ("ЛОКАЛЬНАЯ ТРЕВОГА" if m.local or m.runner else "ТИХО")
 	label_at(x+15,155,status,15,RED if m.alarm else MUTED)
 	label_at(x+262,155,"%d кр." % Campaign.credits,15,MINT)
-	if m.phase==m.Phase.DEFEND:
+	if m.phase==m.Phase.DEFEND and m.definition.objective_time>0.0:
 		panel(x,174,356*m.progress/m.definition.objective_time,5,MINT)
 	var intel_line := "ДАННЫЕ ИЗВЛЕЧЕНЫ  ·  +%d кр." % m.definition.intel_reward
 	if !m.intel_recovered:

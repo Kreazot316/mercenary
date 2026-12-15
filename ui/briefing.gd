@@ -118,10 +118,10 @@ func _ready() -> void:
 	var defs: Array = Missions.all()
 	for i in range(defs.size()):
 		var button := Button.new()
-		button.position = Vector2(60, y + 146 + 52 * i)
-		button.custom_minimum_size = Vector2(520, 42)
-		button.size = Vector2(520, 42)
-		button.add_theme_font_size_override("font_size", 20)
+		button.position = Vector2(60, y + 146 + 38 * i)
+		button.custom_minimum_size = Vector2(520, 34)
+		button.size = Vector2(520, 34)
+		button.add_theme_font_size_override("font_size", 17)
 		_style_button(button)
 		button.disabled = i > Campaign.mission_index
 		button.pressed.connect(func() -> void:
@@ -133,10 +133,11 @@ func _ready() -> void:
 		)
 		add_child(button)
 		mission_buttons.append(button)
+	var list_bottom := y + 146 + 38 * defs.size()
 	var deploy := Button.new()
 	deploy.text = "В БОЙ"
-	deploy.position = Vector2(60, y + 146 + 52 * defs.size() + 24)
-	deploy.custom_minimum_size = Vector2(280, 54)
+	deploy.position = Vector2(60,list_bottom+12)
+	deploy.custom_minimum_size = Vector2(280,54)
 	deploy.size = Vector2(280, 54)
 	deploy.add_theme_font_size_override("font_size", 24)
 	_style_button(deploy)
@@ -145,8 +146,8 @@ func _ready() -> void:
 		get_tree().change_scene_to_file("res://battle.tscn")
 	)
 	add_child(deploy)
-	_label("WASD/мышь — движение и обзор · 1–4 — сменить бойца · Q — приказы · Esc — пауза · T — отступить в зоне эвакуации", Vector2(60, y + 146 + 52 * defs.size() + 96), 15, MUTED)
-	var contract_y: float = y + 146 + 52 * defs.size() + 140
+	_label("WASD/мышь — движение и обзор · 1–4 — сменить бойца · Q — приказы · Esc — пауза · T — отступить в зоне эвакуации",Vector2(60,list_bottom+76),15,MUTED)
+	var contract_y: float = list_bottom+112
 	_label("КОНТРАКТЫ СЕЙЧАС", Vector2(60, contract_y), 20, MINT)
 	var offers: Array = Campaign.world_map.contracts(Campaign.mission_index)
 	if offers.is_empty():

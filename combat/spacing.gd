@@ -11,8 +11,9 @@ static func available(point: Vector3, reserved: Array) -> bool:
 # Project candidates, then check the route actually ends on the requested island.
 static func place(u, preferred: Vector3, reserved: Array) -> Vector3:
 	var map: RID = u.agent.get_navigation_map()
-	preferred.y = 0
-	for i in range(25):
+	if !map.is_valid() or NavigationServer3D.map_get_iteration_id(map)==0:
+		return u.global_position
+	for i in range(33):
 		var candidate := preferred
 		if i > 0:
 			var angle := (i-1)*TAU/8
@@ -20,10 +21,10 @@ static func place(u, preferred: Vector3, reserved: Array) -> Vector3:
 		var point := NavigationServer3D.map_get_closest_point(map,candidate)
 		if !available(point,reserved):
 			continue
-		var path := NavigationServer3D.map_get_path(map,u.position,point,true)
-		if !path.is_empty() and path[-1].distance_to(point)<0.2:
+		var path := NavigationServer3D.map_get_path(map,u.global_position,point,true)
+		if !path.is_empty() and path[-1].distance_to(point)<0.25:
 			return point
-	return NavigationServer3D.map_get_closest_point(map,u.position)
+	return NavigationServer3D.map_get_closest_point(map,u.global_position)
 
 static func assign(group: Array, center: Vector3, hold: bool, facing: Basis):
 	var reserved := []
