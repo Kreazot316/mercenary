@@ -96,6 +96,21 @@ func _draw():
 		if u.confirm>0:
 			direction = direction.rotated(PI/4)
 			draw_line(c+direction*10,c+direction*17,RED,3)
+	# Сенсорные метки «Вектора»: ромб над видимой помеченной целью.
+	for foe in game.units:
+		if !foe.alive or !u.is_hostile_to(foe) or foe.sensor_mark_until <= game.elapsed:
+			continue
+		var eye_pos: Vector3 = foe.eyes.global_position
+		if !u.camera.is_position_in_frustum(eye_pos):
+			continue
+		if u.trace(eye_pos).get("collider") != foe:
+			continue
+		var screen_pos: Vector2 = u.camera.unproject_position(eye_pos + Vector3.UP * 0.45)
+		if screen_pos.x < 0 or screen_pos.x > size.x or screen_pos.y < 0 or screen_pos.y > size.y:
+			continue
+		for side in [-1, 1]:
+			draw_line(screen_pos + Vector2(0, -11), screen_pos + Vector2(8 * side, 0), RED, 2, true)
+			draw_line(screen_pos + Vector2(8 * side, 0), screen_pos + Vector2(0, 11), RED, 2, true)
 	if game.finished:
 		panel(0,0,size.x,size.y,INK)
 		center(c.y-42,game.mission.title,18,MUTED)
