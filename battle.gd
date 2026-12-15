@@ -334,7 +334,7 @@ func _input(event):
 			return
 		if finished:
 			if event.is_action_pressed("confirm") or event.is_action_pressed("reload"):
-				get_tree().reload_current_scene()
+				get_tree().change_scene_to_file("res://briefing.tscn")
 			return
 		if event.is_action_pressed("pause"):
 			if paused:

@@ -22,14 +22,21 @@ func _label(text: String, pos: Vector2, px: int, tint: Color) -> Label:
 	add_child(label)
 	return label
 
+func _enter_battle() -> void:
+	get_tree().change_scene_to_file("res://battle.tscn")
+
 func _ready() -> void:
+	# Smoke-прогоны идут по главному входу: сразу в бой, smoke сам завершит процесс.
+	if "--smoke" in OS.get_cmdline_user_args():
+		call_deferred("_enter_battle")
+		return
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
 	bg.color = Color("0a1620")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
-	chosen = clampi(Campaign.battle_mission_index(), 0, Missions.all().size() - 1)
+	chosen = clampi(Campaign.mission_index, 0, Missions.all().size() - 1)
 	_label("MERCENARY  /  БРИФИНГ", Vector2(60, 36), 34, MINT)
 	_label("Казна: %d кр.    Операций выполнено: %d    Неделя войны: %d" % [Campaign.credits, Campaign.missions_done, Campaign.world_map.week], Vector2(60, 92), 18, MUTED)
 	_label("НАЁМНИКИ", Vector2(60, 140), 20, MINT)
