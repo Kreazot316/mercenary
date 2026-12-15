@@ -10,6 +10,7 @@ const Fighter = preload("res://combat/fighter.tscn")
 const HUD = preload("res://ui/hud.gd")
 const Profile = preload("res://combat/mercenary.gd")
 const MissionResult = preload("res://combat/mission_result.gd")
+const InputActions = preload("res://combat/input_actions.gd")
 const RIFLE = preload("res://combat/rifle.tres")
 
 var handoff := 0.0
@@ -48,6 +49,7 @@ var notice := ""
 var notice_time := 0.0
 
 func _ready():
+	InputActions.register_all()
 	# Keep the layout usable if an open editor saves old window defaults.
 	var window := get_window()
 	if window.content_scale_mode == Window.CONTENT_SCALE_MODE_DISABLED:
@@ -256,58 +258,56 @@ func choose_group(include_active: bool):
 
 func _input(event):
 	if event is InputEventKey and event.pressed and !event.echo:
-		var key = event.physical_keycode
-		if key == KEY_F11 or event.keycode == KEY_F11:
+		if event.is_action_pressed("fullscreen"):
 			var window := get_window()
 			window.mode = Window.MODE_WINDOWED if window.mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN] else Window.MODE_FULLSCREEN
 			return
 		if finished:
-			if key == KEY_ENTER or key == KEY_R:
+			if event.is_action_pressed("confirm") or event.is_action_pressed("reload"):
 				get_tree().reload_current_scene()
 			return
-		if key == KEY_ESCAPE:
+		if event.is_action_pressed("pause"):
 			if paused:
 				set_paused(false)
-			elif finished:
-				pending = -1
-				menu = false
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			else:
 				set_paused(true)
 			return
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return
-		if key == KEY_T and !menu and pending < 0:
+		var switch_idx := -1
+		for i in range(4):
+			if event.is_action_pressed("switch_%d" % (i + 1)):
+				switch_idx = i
+		if event.is_action_pressed("retreat") and !menu and pending < 0:
 			retreat()
-		elif key == KEY_E and !menu and pending < 0:
+		elif event.is_action_pressed("interact") and !menu and pending < 0:
 			mission.interact()
-		elif key == KEY_Q:
+		elif event.is_action_pressed("orders"):
 			menu = !menu and pending == -1
 			pending = -1
 			if menu:
 				choose_group(false)
-		elif menu and key == KEY_0:
+		elif menu and event.is_action_pressed("select_all"):
 			choose_group(true)
-		elif key >= KEY_1 and key <= KEY_4:
-			var idx: int = key-KEY_1
-			if idx >= squad.size():
+		elif switch_idx >= 0:
+			if switch_idx >= squad.size():
 				return
 			if menu and event.shift_pressed:
-				var member = squad[idx]
+				var member = squad[switch_idx]
 				if member in recipients:
 					recipients.erase(member)
-				elif member.alive:
+				elif member.alive and !member.downed:
 					recipients.append(member)
 			elif menu:
 				if recipients.is_empty():
 					return
 				menu = false
-				if idx < 2:
-					issue(idx)
+				if switch_idx < 2:
+					issue(switch_idx)
 				else:
-					pending = idx
+					pending = switch_idx
 			else:
-				select_unit(squad[idx])
+				select_unit(squad[switch_idx])
 	if finished:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and !menu:
@@ -433,6 +433,8 @@ func effect(muzzle: Marker3D, end: Vector3, impact: bool):
 func smoke_test():
 	while !navigation_ready:
 		await get_tree().physics_frame
+	for action_name in ["move_forward", "fire", "aim", "pause", "orders", "switch_1", "switch_4", "retreat"]:
+		assert(InputMap.has_action(action_name) and not InputMap.action_get_events(action_name).is_empty())
 	for enemy in units.slice(4):
 		assert(enemy.bot.visible_target(enemy)==null)
 	assert(!mission.alarm and !mission.local)

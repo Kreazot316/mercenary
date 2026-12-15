@@ -55,9 +55,10 @@ func _draw():
 		panel(40,y+48,220,4,Color("374860"))
 		panel(40,y+48,220.0*member.hp/member.max_hp,4,hue)
 	if game.speech_time > 0:
-		panel(26,326,296,55)
-		label_at(40,347,game.speaker.callsign,14,game.speaker.accent)
-		label_at(40,369,game.speech,14)
+		var speech_y: int = 72 + 62 * game.squad.size() + 11
+		panel(26,speech_y,296,55)
+		label_at(40,speech_y+21,game.speaker.callsign,14,game.speaker.accent)
+		label_at(40,speech_y+43,game.speech,14)
 	if game.handoff > 0 and !game.finished:
 		panel(c.x-205,24,410,62)
 		center(49,u.callsign+"   /   "+u.role,19,u.accent)

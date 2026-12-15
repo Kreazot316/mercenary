@@ -1,8 +1,5 @@
 extends RefCounted
 
-func down(key: Key) -> bool:
-	return Input.is_physical_key_pressed(key)
-
 func look(unit, motion: Vector2):
 	var sensitivity: float = 0.0022*unit.camera.fov/78.0
 	unit.rotate_y(-motion.x*sensitivity)
@@ -12,14 +9,14 @@ func tick(unit, _dt):
 	unit.aiming = false
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or unit.battle.menu:
 		return
-	unit.crouch(down(KEY_CTRL) or down(KEY_C))
-	unit.aiming = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-	var axis := Vector3(int(down(KEY_D))-int(down(KEY_A)),0,int(down(KEY_S))-int(down(KEY_W)))
-	var pace := 0.46 if unit.crouched or unit.aiming else (1.55 if down(KEY_SHIFT) else 1.0)
-	unit.wish = unit.basis*axis.normalized()*unit.speed*pace
-	if down(KEY_SPACE) and unit.is_on_floor() and !unit.crouched:
+	unit.crouch(Input.is_action_pressed("crouch"))
+	unit.aiming = Input.is_action_pressed("aim")
+	var axis: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var pace := 0.46 if unit.crouched or unit.aiming else (1.55 if Input.is_action_pressed("sprint") else 1.0)
+	unit.wish = unit.basis*Vector3(axis.x,0,axis.y).normalized()*unit.speed*pace
+	if Input.is_action_pressed("jump") and unit.is_on_floor() and !unit.crouched:
 		unit.velocity.y = 7
-	if down(KEY_R):
+	if Input.is_action_pressed("reload"):
 		unit.reload_weapon()
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and !unit.battle.block_fire:
+	if Input.is_action_pressed("fire") and !unit.battle.block_fire:
 		unit.fire()
