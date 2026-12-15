@@ -313,6 +313,7 @@ func finalize_result():
 	result.intel_recovered = mission.intel_recovered
 	result.bonus_reward = int(mission.definition.intel_reward)
 	result.contractor_faction = int(mission.definition.contractor_faction)
+	result.contract_reward = int(mission.definition.contract_reward)
 	if result.territory_id >= 0 and result.territory_id < WorldMap.COUNT:
 		result.target_faction = int(mission.definition.target_faction)
 	for member in squad:
@@ -348,6 +349,8 @@ func finalize_result():
 		detail += " · Потери: " + ", ".join(PackedStringArray(lost_names))
 	if !wounded_names.is_empty():
 		detail += " · Раненые: " + ", ".join(PackedStringArray(wounded_names))
+	if result.contract_paid > 0:
+		detail += " · Контракт: +%d кр." % result.contract_paid
 	if result.intel_recovered and result.outcome != MissionResult.OUTCOME_DEFEAT:
 		detail += " · Разведданные: +%d кр." % result.bonus_reward
 	for faction_id in result.reputation_changes:
@@ -784,6 +787,7 @@ func smoke_test():
 	for offer in open_offers:
 		assert(int(offer["operation_index"]) == 0)
 		assert(int(offer["target_faction"]) != int(offer["contractor_faction"]))
+		assert(int(offer["contract_reward"]) == WorldMap.contract_reward_for_strength(int(offer["target_strength"])))
 		offered_contractors[int(offer["contractor_faction"])] = true
 	assert(offered_contractors.has(WorldMap.IND) and offered_contractors.has(WorldMap.COLLECTIVE) and offered_contractors.has(WorldMap.HEIR))
 	var previous_map = Campaign.world_map
@@ -796,6 +800,7 @@ func smoke_test():
 	assert(contract_definition.territory_id == int(selected_offer["territory_id"]))
 	assert(contract_definition.contractor_faction == int(selected_offer["contractor_faction"]))
 	assert(contract_definition.target_faction == int(selected_offer["target_faction"]))
+	assert(contract_definition.contract_reward == int(selected_offer["contract_reward"]))
 	Campaign.selected_contract_territory = -1
 	Campaign.selected_contractor_faction = -1
 	Campaign.selected_mission_index = -1
@@ -814,5 +819,20 @@ func smoke_test():
 	squad[1].stim_charges = 1
 	assert(squad[1].use_stim() and squad[1].hp == 75 and squad[1].stim_charges == 0)
 	assert(!squad[1].use_stim())
-	print("SMOKE OK / detection, noise, local report, alarm panel, hold, extraction, campaign result, civilians, world map, contracts, shop, drone, stim")
+	var payout_test = MissionResult.new()
+	payout_test.outcome = MissionResult.OUTCOME_RETREAT
+	payout_test.contractor_faction = WorldMap.IND
+	payout_test.target_faction = WorldMap.HEIR
+	payout_test.contract_reward = 240
+	var credits_before_contract := Campaign.credits
+	var retreat_pay: int = Campaign.record_result(payout_test)
+	assert(payout_test.contract_paid > 0 and payout_test.contract_paid < payout_test.contract_reward)
+	assert(Campaign.credits == credits_before_contract + retreat_pay)
+	var defeat_test = MissionResult.new()
+	defeat_test.outcome = MissionResult.OUTCOME_DEFEAT
+	defeat_test.contractor_faction = WorldMap.IND
+	defeat_test.target_faction = WorldMap.HEIR
+	defeat_test.contract_reward = 240
+	assert(Campaign.record_result(defeat_test) == 0 and defeat_test.contract_paid == 0)
+	print("SMOKE OK / detection, noise, local report, alarm panel, hold, extraction, campaign result, civilians, world map, contracts and payouts, shop, drone, stim")
 	get_tree().quit()

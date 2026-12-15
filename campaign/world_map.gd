@@ -121,6 +121,10 @@ func apply_operation(territory_id: int, outcome: int, contractor_faction: int = 
 		target["strength"] = maxi(10, int(target["strength"]) - 15)
 		target["cooldown"] = 0
 
+## Плата растёт с оценкой силы целевого гарнизона и не выходит за предсказуемый диапазон.
+static func contract_reward_for_strength(strength: int) -> int:
+	return 150 + clampi(strength, 0, 100) * 2
+
 ## Каждая сила предлагает контракт против слабейшего доступного соседа на фронте.
 ## Северные цели — саботаж, остальные — штурм узла связи. Если операция ещё
 ## закрыта, выбирается слабейшая цель из доступных; закрытый вариант остаётся
@@ -145,6 +149,7 @@ func contracts(max_operation_index: int = 1) -> Array:
 					"territory_id": int(n_id),
 					"territory_name": str(target["name"]),
 					"target_strength": int(target["strength"]),
+					"contract_reward": contract_reward_for_strength(int(target["strength"])),
 					"target_faction": target_faction,
 					"contractor_faction": contractor,
 					"frontier_name": str(source["name"]),

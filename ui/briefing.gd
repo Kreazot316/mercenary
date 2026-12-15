@@ -161,8 +161,25 @@ func _ready() -> void:
 		var contractor_id: int = int(offer["contractor_faction"])
 		var target_faction: int = int(offer["target_faction"])
 		var target_id: int = int(offer["territory_id"])
-		offer_button.text = "%s   ·   %s → %s   ·   %s (%d)" % [defs[op_index].title, FACTION_SHORT[contractor_id], FACTION_SHORT.get(target_faction, "СПОРНЫЕ"), str(offer["territory_name"]), int(offer["target_strength"])]
-		offer_button.tooltip_text = "%s выступает заказчиком с территории «%s». Цель сейчас контролирует %s; победа передаст регион заказчику." % [Campaign.faction_name(contractor_id), str(offer["frontier_name"]), Campaign.faction_name(target_faction)]
+		var contract_reward: int = int(offer["contract_reward"])
+		var target_short := str(FACTION_SHORT.get(target_faction, "СПОРНЫЕ"))
+		var target_name := str(offer["territory_name"])
+		var target_strength := int(offer["target_strength"])
+		offer_button.text = "%s · %s→%s · %s · %d / +%d кр." % [
+			defs[op_index].title,
+			FACTION_SHORT[contractor_id],
+			target_short,
+			target_name,
+			target_strength,
+			contract_reward,
+		]
+		offer_button.tooltip_text = "%s выступает заказчиком с территории «%s». Цель контролирует %s (сила %d). Базовая выплата: %d кр.; при отступлении платится часть." % [
+			Campaign.faction_name(contractor_id),
+			str(offer["frontier_name"]),
+			Campaign.faction_name(target_faction),
+			target_strength,
+			contract_reward,
+		]
 		_style_button(offer_button, FACTION_COLORS.get(contractor_id, MINT))
 		if op_index > Campaign.mission_index:
 			offer_button.disabled = true

@@ -87,6 +87,7 @@ func current_definition() -> RefCounted:
 	var definition = Missions.by_index(battle_mission_index())
 	if selected_contract_territory >= 0 and selected_contract_territory < WorldMap.COUNT:
 		definition.territory_id = selected_contract_territory
+		definition.contract_reward = WorldMap.contract_reward_for_strength(world_map.strength_of(selected_contract_territory))
 		if selected_contractor_faction in [WorldMap.IND, WorldMap.COLLECTIVE, WorldMap.HEIR]:
 			definition.contractor_faction = selected_contractor_faction
 	if definition.territory_id >= 0 and definition.territory_id < WorldMap.COUNT:
@@ -158,15 +159,20 @@ func record_result(result: RefCounted) -> int:
 		else:
 			mission_index += 1
 	var reward: int = 0
+	var contract_share: int = 0
 	if result.outcome == MissionResult.OUTCOME_VICTORY:
 		reward = REWARD_VICTORY
+		contract_share = maxi(0, result.contract_reward)
 	elif result.outcome == MissionResult.OUTCOME_RETREAT:
 		reward = REWARD_RETREAT
-	# Good standing increases future contract pay; bad standing makes riskier work
-	# less attractive. The cap keeps the first economy step useful and predictable.
+		contract_share = roundi(float(maxi(0, result.contract_reward)) * 0.35)
+	# Good standing increases both the operation reward and the contracted fee;
+	# the cap keeps the first economy step useful and predictable.
 	var standing_before := faction_reputation(result.contractor_faction)
 	var pay_modifier := clampf(float(standing_before) / 100.0 * 0.3, -0.25, 0.25)
 	reward += roundi(float(reward) * pay_modifier)
+	result.contract_paid = roundi(float(contract_share) * (1.0 + pay_modifier))
+	reward += result.contract_paid
 	if result.intel_recovered and result.outcome != MissionResult.OUTCOME_DEFEAT:
 		reward += maxi(0, result.bonus_reward)
 	result.reward = reward
