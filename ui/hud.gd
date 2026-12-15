@@ -78,8 +78,13 @@ func _draw():
 	panel(size.x-296,bottom-82,270,82)
 	label_at(size.x-279,bottom-49,u.weapon.title,18,MINT)
 	label_at(size.x-279,bottom-14,"%02d  /  %03d" % [u.ammo,u.reserve],26)
+	if u.weapon != null and u.weapon.heat_per_shot > 0:
+		panel(size.x-279,bottom-76,180,4,Color("374860"))
+		panel(size.x-279,bottom-76,180.0*u.heat/100.0,4,RED if u.overheated else Color("ffac40"))
 	if u.reload_left>0:
 		center(c.y+78,"Перезарядка   %.1f" % u.reload_left,17)
+	elif u.overheated:
+		center(c.y+78,"Оружие перегрето",17,RED)
 	elif u.ammo == 0:
 		center(c.y+78,"R   /   Перезарядить" if u.reserve else "Нет патронов",17,RED)
 	for i in range(4):

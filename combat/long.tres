@@ -17,3 +17,4 @@ spread_recovery = 1.55
 kick_deg = 3
 reserve = 42
 zoom_fov = 23
+ammo_type = "ballistic"

@@ -15,3 +15,9 @@ extends Resource
 @export var kick_deg: float
 @export var reserve: int
 @export var zoom_fov: float
+# Фантастические параметры поверх hitscan-базы. Нули = обычное огнестрельное оружие:
+# старые .tres без этих полей грузятся с дефолтами скрипта.
+@export var heat_per_shot: float = 0.0
+@export var heat_recovery: float = 0.0
+@export var ammo_type: String = "ballistic"
+@export var effect_id: String = ""

@@ -17,3 +17,6 @@ spread_recovery = 2.1
 kick_deg = 0.45
 reserve = 180
 zoom_fov = 51
+heat_per_shot = 3.5
+heat_recovery = 26.0
+ammo_type = "energy"

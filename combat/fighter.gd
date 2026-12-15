@@ -11,6 +11,8 @@ var uid: String
 # Постоянный профиль из кампании (MercenaryProfile) у наёмников игрока; null у врагов.
 var profile = null
 var shots_fired := 0
+var heat := 0.0
+var overheated := false
 var callsign: String
 var role := ""
 var accent := Color("ff4434")
@@ -109,6 +111,10 @@ func _physics_process(dt):
 	recovery_delay -= dt
 	if recovery_delay <= 0:
 		bloom = move_toward(bloom,0,weapon.spread_recovery*dt)
+	if weapon.heat_per_shot > 0:
+		heat = maxf(0,heat-weapon.heat_recovery*dt)
+		if overheated and heat <= 25.0:
+			overheated = false
 	hurt = maxf(0,hurt-dt)
 	confirm = maxf(0,confirm-dt)
 	kick = move_toward(kick,0,dt*6)
@@ -173,7 +179,7 @@ func spread_degrees() -> float:
 	return maxf(0.05,base + weapon.spread_movement*movement + bloom)
 
 func fire(direction := Vector3.FORWARD, error := 0.0) -> bool:
-	if cooldown > 0 or reload_left > 0 or ammo <= 0:
+	if cooldown > 0 or reload_left > 0 or ammo <= 0 or overheated:
 		return false
 	battle.mission.noise(self)
 	ammo -= 1
@@ -184,6 +190,11 @@ func fire(direction := Vector3.FORWARD, error := 0.0) -> bool:
 	var angle := randf()*TAU
 	var jitter := Vector3(cos(angle),sin(angle),0)*radius
 	bloom = minf(weapon.spread_limit,bloom+weapon.spread_per_shot)
+	if weapon.heat_per_shot > 0:
+		heat += weapon.heat_per_shot
+		if heat >= 100.0:
+			heat = 100.0
+			overheated = true
 	recovery_delay = 0.18
 	var start: Vector3 = eyes.global_position
 	var axes: Basis = eyes.global_basis

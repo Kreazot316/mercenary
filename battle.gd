@@ -504,6 +504,18 @@ func smoke_test():
 	assert(units[10].bot.state == units[10].bot.State.PATROL)
 	assert(units[10].position.distance_to(patrol_start)>0.6)
 	print("SMOKE OK / 8 camera shots, orders, spacing, guard return, patrol")
+	# Heat weapons: crossing 100 locks fire until cooled.
+	var echo = squad[3]
+	if echo.weapon.heat_per_shot > 0:
+		echo.heat = 99.0
+		echo.cooldown = 0
+		echo.reload_left = 0
+		assert(echo.fire())
+		assert(echo.overheated)
+		echo.cooldown = 0
+		assert(!echo.fire())
+		echo.overheated = false
+		echo.heat = 0
 	# Real pause: fighters, AI and mission freeze until resumed.
 	set_paused(true)
 	var frozen: Vector3 = active.position
