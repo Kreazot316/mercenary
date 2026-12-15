@@ -13,6 +13,7 @@ const MissionResult = preload("res://combat/mission_result.gd")
 const InputActions = preload("res://combat/input_actions.gd")
 const Factions = preload("res://combat/factions.gd")
 const Civilian = preload("res://combat/civilian.gd")
+const WorldMap = preload("res://campaign/world_map.gd")
 const RIFLE = preload("res://combat/rifle.tres")
 
 var handoff := 0.0
@@ -638,5 +639,12 @@ func smoke_test():
 	assert(civ.bot.visible_target(civ) == null)
 	civ.take_damage(999,active)
 	assert(civ.alive)
-	print("SMOKE OK / detection, noise, local report, alarm panel, hold, extraction, campaign result, civilians")
+	var sim_map = WorldMap.new()
+	assert(sim_map.territories.size() == 12)
+	var sim_captures := 0
+	for w in range(12):
+		sim_captures += sim_map.tick_week().size()
+	assert(sim_captures > 0 and sim_map.week == 12)
+	assert(Campaign.world_map.week >= 1)
+	print("SMOKE OK / detection, noise, local report, alarm panel, hold, extraction, campaign result, civilians, world map")
 	get_tree().quit()

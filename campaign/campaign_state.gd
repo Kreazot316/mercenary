@@ -9,6 +9,7 @@ const Profile = preload("res://combat/mercenary.gd")
 const Roster = preload("res://combat/roster.gd")
 const MissionResult = preload("res://combat/mission_result.gd")
 const Missions = preload("res://world/missions.gd")
+const WorldMap = preload("res://campaign/world_map.gd")
 const SAVE_PATH := "user://campaign.cfg"
 const SQUAD_SIZE := 4
 const MAX_ROSTER := 8
@@ -30,6 +31,8 @@ var missions_done: int = 0
 # Индекс следующей операции в каталоге Missions; продвижение — после победы.
 var mission_index: int = 0
 var next_recruit: int = 1
+# Война на глобальной карте идёт и без игрока: неделя на каждую операцию.
+var world_map = WorldMap.new()
 var _smoke: bool = false
 
 func _ready() -> void:
@@ -43,6 +46,7 @@ func reset_campaign() -> void:
 	missions_done = 0
 	mission_index = 0
 	next_recruit = 1
+	world_map = WorldMap.new()
 
 func current_definition() -> Resource:
 	return Missions.by_index(mission_index)
@@ -72,6 +76,7 @@ func deployed_squad() -> Array:
 ## Применить итог боя к ростеру. Возвращает выплаченную награду.
 func record_result(result: Resource) -> int:
 	missions_done += 1
+	world_map.tick_week()
 	if result.outcome == MissionResult.OUTCOME_VICTORY:
 		mission_index += 1
 	var reward: int = 0
@@ -110,6 +115,9 @@ func save_campaign() -> bool:
 	cfg.set_value("campaign", "missions_done", missions_done)
 	cfg.set_value("campaign", "mission_index", mission_index)
 	cfg.set_value("campaign", "next_recruit", next_recruit)
+	cfg.set_value("world", "controllers", world_map.serialize_controllers())
+	cfg.set_value("world", "strengths", world_map.serialize_strengths())
+	cfg.set_value("world", "week", world_map.week)
 	for i in range(roster.size()):
 		var p: Resource = roster[i]
 		var section := "profile_%d" % i
@@ -134,6 +142,9 @@ func load_campaign() -> bool:
 	missions_done = int(cfg.get_value("campaign", "missions_done", 0))
 	mission_index = int(cfg.get_value("campaign", "mission_index", 0))
 	next_recruit = int(cfg.get_value("campaign", "next_recruit", 1))
+	var saved_controllers: Array = cfg.get_value("world", "controllers", [])
+	var saved_strengths: Array = cfg.get_value("world", "strengths", [])
+	world_map.deserialize(saved_controllers, saved_strengths, int(cfg.get_value("world", "week", 0)))
 	roster.clear()
 	var i := 0
 	while cfg.has_section("profile_%d" % i):
