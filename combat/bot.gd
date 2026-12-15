@@ -90,7 +90,7 @@ func alert_damage(u, source):
 	last_seen = source.position
 	candidate = source
 	recognition = 1.0
-	if u.faction:
+	if u.faction == Factions.ENEMY:
 		u.battle.mission.report(u,source.position)
 
 func reset():

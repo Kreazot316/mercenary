@@ -16,6 +16,9 @@ const Civilian = preload("res://combat/civilian.gd")
 const Drone = preload("res://world/drone.gd")
 const WorldMap = preload("res://campaign/world_map.gd")
 const RIFLE = preload("res://combat/rifle.tres")
+const HEAVY = preload("res://combat/heavy.tres")
+const LONG = preload("res://combat/long.tres")
+const B = preload("res://combat/balance.gd")
 
 var handoff := 0.0
 var origin := Vector3.ZERO
@@ -94,9 +97,34 @@ func _ready():
 		add_child(foe)
 		units.append(foe)
 		foe.position = Arena.SPAWNS[4+j]
-		foe.setup(self,4+j,"Дрон %d" % (4+j),1,RIFLE)
+		var foe_gear = RIFLE
+		var sabotage: bool = mission.definition.mission_id == "sabotage12"
+		if sabotage and j >= 5:
+			foe_gear = HEAVY
+		foe.setup(self,4+j,"Дрон %d" % (4+j),1,foe_gear)
+		if sabotage and j >= 5:
+			foe.max_hp = 130
+			foe.hp = foe.max_hp
 		foe.rotation.y = PI
 		foe.bot.configure_patrol(foe.position,j)
+	# Саботаж: машины Наследников у северных подходов враждебны всем.
+	if mission.definition.mission_id == "sabotage12":
+		for h in range(2):
+			var heir = Fighter.instantiate()
+			add_child(heir)
+			units.append(heir)
+			heir.position = [Vector3(-7,0,-14), Vector3(7,0,-14)][h]
+			heir.accent = Color("c0d6e0")
+			heir.role = "Снайпер"
+			heir.max_hp = B.HEIR_HP
+			heir.speed = B.HEIR_SPEED
+			heir.setup(self,30+h,"Наследник",Factions.HEIR,LONG)
+			heir.hp = heir.max_hp
+			heir.bot.home = heir.position
+			heir.bot.group = 3
+			heir.bot.number = h
+			heir.bot.patrol.assign([heir.position, heir.position])
+			heir.rotation.y = PI
 	# Гражданские некомбатанты: не цели, при тревоге бегут к эвакуации.
 	for c in range(2):
 		var civ = Fighter.instantiate()
@@ -666,6 +694,7 @@ func smoke_test():
 	# Faction matrix: civilians are nobody's target and take no damage.
 	var civ = units[units.size()-1]
 	assert(civ.noncombatant and !civ.is_hostile_to(active) and !active.is_hostile_to(civ))
+	assert(Factions.hostile(Factions.HEIR, Factions.ENEMY) and Factions.hostile(Factions.HEIR, Factions.PLAYER) and !Factions.hostile(Factions.HEIR, Factions.HEIR))
 	assert(civ.bot.visible_target(civ) == null)
 	civ.take_damage(999,active)
 	assert(civ.alive)

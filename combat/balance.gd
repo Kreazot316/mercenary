@@ -35,6 +35,9 @@ const PANEL_TIME := 2.0
 const DRONE_SIGHT := 20.0
 const DRONE_MARK_TIME := 3.0
 const DRONE_SCAN := 0.4
+# Машины Наследников в саботаже: медленные, бронированные, бьют точно.
+const HEIR_HP := 160
+const HEIR_SPEED := 3.8
 # Без сознания: таймер кровопотери и стабилизация товарищем рядом.
 const DOWNED_TIME := 60.0
 const STABILIZE_RADIUS := 2.2

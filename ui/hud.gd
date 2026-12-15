@@ -35,8 +35,12 @@ func _draw():
 		draw_rect(Rect2(Vector2.ZERO,size),Color(1,0.12,0.07,u.hurt*0.7))
 	panel(26,24,248,39)
 	label_at(40,50,game.mission.title,17,MINT)
+	var hostile_count := 0
+	for unit in game.units:
+		if unit.alive and u.is_hostile_to(unit):
+			hostile_count += 1
 	panel(size.x-202,24,176,39)
-	label_at(size.x-185,50,"ПРОТИВНИКИ   %02d" % game.enemies,16,RED)
+	label_at(size.x-185,50,"ПРОТИВНИКИ   %02d" % hostile_count,16,RED)
 	for i in range(game.squad.size()):
 		var member = game.squad[i]
 		var y := 72+62*i

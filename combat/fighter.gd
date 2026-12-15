@@ -278,7 +278,7 @@ func die(source = null):
 	if source != null and is_hostile_to(source):
 		if source.profile != null:
 			source.profile.kills += 1
-		if faction == Factions.ENEMY and source.faction == Factions.PLAYER:
+		if source.faction == Factions.PLAYER:
 			battle.squad_kills += 1
 	battle.casualty(self)
 
