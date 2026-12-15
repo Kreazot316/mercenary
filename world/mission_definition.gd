@@ -15,3 +15,5 @@ var panel_point := Vector3(-9, 0, 4)
 var panel_enabled: bool = true
 var objective_time: float = 30.0
 var defense_radius: float = 5.0
+# Территория глобальной карты, на которую влияет исход операции.
+var territory_id: int = -1

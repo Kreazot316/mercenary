@@ -82,6 +82,8 @@ func deployed_squad() -> Array:
 ## Применить итог боя к ростеру. Возвращает выплаченную награду.
 func record_result(result: Resource) -> int:
 	missions_done += 1
+	if result.territory_id >= 0:
+		world_map.apply_operation(result.territory_id, result.outcome)
 	world_map.tick_week()
 	if result.outcome == MissionResult.OUTCOME_VICTORY:
 		if result.mission_index_used >= 0:

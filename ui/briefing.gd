@@ -69,6 +69,26 @@ func _ready() -> void:
 	)
 	add_child(deploy)
 	_label("WASD/мышь — движение и обзор · 1–4 — сменить бойца · Q — приказы · Esc — пауза · T — отступить в зоне эвакуации", Vector2(60, y + 146 + 52 * defs.size() + 96), 15, MUTED)
+	var contract_y: float = y + 146 + 52 * defs.size() + 140
+	_label("КОНТРАКТЫ СЕЙЧАС", Vector2(60, contract_y), 20, MINT)
+	var offers: Array = Campaign.world_map.contracts()
+	if offers.is_empty():
+		_label("Фронт стабилен — активных целей нет", Vector2(60, contract_y + 36), 17, MUTED)
+	for oi in range(offers.size()):
+		var offer: Dictionary = offers[oi]
+		var offer_button := Button.new()
+		offer_button.position = Vector2(60, contract_y + 36 + 46 * oi)
+		offer_button.size = Vector2(640, 38)
+		offer_button.add_theme_font_size_override("font_size", 17)
+		offer_button.text = "%s   ·   цель: %s (сила %d)" % [defs[int(offer["operation_index"])].title, str(offer["territory_name"]), int(offer["target_strength"])]
+		var op_index: int = int(offer["operation_index"])
+		if op_index > Campaign.mission_index:
+			offer_button.disabled = true
+		offer_button.pressed.connect(func() -> void:
+			chosen = op_index
+			_refresh_buttons()
+		)
+		add_child(offer_button)
 	_refresh_buttons()
 
 func _refresh_buttons() -> void:

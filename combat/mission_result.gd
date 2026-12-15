@@ -13,6 +13,7 @@ var enemies_killed: int = 0
 var duration: float = 0.0
 var reward: int = 0
 var mission_index_used: int = -1
+var territory_id: int = -1
 var participant_ids: Array[String] = []
 var squad_lost: Array[String] = []
 var squad_wounded: Array[String] = []

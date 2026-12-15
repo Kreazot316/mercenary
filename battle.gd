@@ -247,6 +247,7 @@ func finalize_result():
 	result.enemies_killed = squad_kills
 	result.duration = elapsed
 	result.mission_index_used = mission_used_index
+	result.territory_id = int(mission.definition.territory_id)
 	for member in squad:
 		var stable_id: String = member.profile.stable_id if member.profile != null else member.uid
 		result.participant_ids.append(stable_id)
@@ -653,5 +654,11 @@ func smoke_test():
 		sim_captures += sim_map.tick_week().size()
 	assert(sim_captures > 0 and sim_map.week == 12)
 	assert(Campaign.world_map.week >= 1)
+	var op_map = WorldMap.new()
+	var target_before: int = op_map.strength_of(5)
+	op_map.apply_operation(5, MissionResult.OUTCOME_VICTORY)
+	assert(op_map.controller_of(5) == 0 and op_map.strength_of(5) > target_before)
+	assert(not op_map.contracts().is_empty())
+	assert(Campaign.world_map.controller_of(5) == 0)
 	print("SMOKE OK / detection, noise, local report, alarm panel, hold, extraction, campaign result, civilians, world map")
 	get_tree().quit()

@@ -5,6 +5,8 @@ extends RefCounted
 ## территории восстанавливают силу к фракционной базе и атакуют слабых соседей.
 ## Детерминированно (без rand): карта воспроизводима и легко сохраняется.
 
+const MissionResult = preload("res://combat/mission_result.gd")
+
 const COLS := 4
 const ROWS := 3
 const COUNT := COLS * ROWS
@@ -97,6 +99,49 @@ func tick_week() -> Array:
 		source["strength"] = maxi(15, int(source["strength"]) - 8)
 		captured.append(target_id)
 	return captured
+
+## Влияние исхода операции игрока на карту. Победа передаёт целевую территорию
+## наёмникам заказчика (Индустриальный союз) и ослабляет соседних врагов;
+## отступление/поражение ослабляют саму территорию. Дальше идёт обычный ход войны.
+func apply_operation(territory_id: int, outcome: int) -> void:
+	if territory_id < 0 or territory_id >= COUNT:
+		return
+	var target: Dictionary = territories[territory_id]
+	if outcome == MissionResult.OUTCOME_VICTORY:
+		target["controller"] = IND
+		target["cooldown"] = 3
+		target["strength"] = mini(95, int(target["strength"]) + 15)
+		for n_id in target["neighbors"]:
+			var neighbor: Dictionary = territories[int(n_id)]
+			if int(neighbor["controller"]) != IND:
+				neighbor["strength"] = maxi(10, int(neighbor["strength"]) - 10)
+	elif outcome == MissionResult.OUTCOME_RETREAT:
+		target["strength"] = maxi(10, int(target["strength"]) - 5)
+	else:
+		target["strength"] = maxi(10, int(target["strength"]) - 15)
+		target["cooldown"] = 0
+
+## Контракты из текущей ситуации: слабейшие чужие территории на границе Союза.
+## Северные цели предлагает саботаж, остальные — штурм узла связи.
+func contracts() -> Array:
+	var offers: Array = []
+	var seen: Dictionary = {}
+	for t in territories:
+		if int(t["controller"]) != IND:
+			continue
+		for n_id in t["neighbors"]:
+			var target: Dictionary = territories[int(n_id)]
+			if int(target["controller"]) == IND or int(n_id) in seen:
+				continue
+			seen[int(n_id)] = true
+			offers.append({
+				"territory_id": int(n_id),
+				"territory_name": str(target["name"]),
+				"target_strength": int(target["strength"]),
+				"operation_index": 1 if int(n_id) / COLS == 0 else 0,
+			})
+	offers.sort_custom(func(a, b) -> bool: return int(a["target_strength"]) < int(b["target_strength"]))
+	return offers.slice(0, mini(3, offers.size()))
 
 func serialize_controllers() -> Array:
 	var out: Array = []

@@ -19,6 +19,7 @@ static func relay07() -> Resource:
 	d.panel_enabled = true
 	d.objective_time = 30.0
 	d.defense_radius = 5.0
+	d.territory_id = 5
 	return d
 
 static func sabotage() -> Resource:
@@ -37,6 +38,7 @@ static func sabotage() -> Resource:
 	d.panel_enabled = true
 	d.objective_time = 20.0
 	d.defense_radius = 4.0
+	d.territory_id = 1
 	return d
 
 static func all() -> Array:
