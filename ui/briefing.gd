@@ -48,6 +48,7 @@ func _ready() -> void:
 		var button := Button.new()
 		button.position = Vector2(60, y + 146 + 52 * i)
 		button.custom_minimum_size = Vector2(520, 42)
+		button.size = Vector2(520, 42)
 		button.add_theme_font_size_override("font_size", 20)
 		button.disabled = i > Campaign.mission_index
 		button.pressed.connect(func() -> void:
@@ -60,6 +61,7 @@ func _ready() -> void:
 	deploy.text = "В БОЙ"
 	deploy.position = Vector2(60, y + 146 + 52 * defs.size() + 24)
 	deploy.custom_minimum_size = Vector2(280, 54)
+	deploy.size = Vector2(280, 54)
 	deploy.add_theme_font_size_override("font_size", 24)
 	deploy.pressed.connect(func() -> void:
 		Campaign.selected_mission_index = chosen
