@@ -8,13 +8,9 @@ const Arena = preload("res://world/arena.gd")
 const S = preload("res://world/shapes.gd")
 const Fighter = preload("res://combat/fighter.tscn")
 const HUD = preload("res://ui/hud.gd")
+const Profile = preload("res://combat/mercenary.gd")
+const MissionResult = preload("res://combat/mission_result.gd")
 const RIFLE = preload("res://combat/rifle.tres")
-const GEAR = [RIFLE,preload("res://combat/heavy.tres"),preload("res://combat/long.tres"),preload("res://combat/light.tres")]
-const ROLES = ["Штурмовик","Пулемётчик","Снайпер","Разведчик"]
-const HEALTH = [100,145,80,90]
-const SPEED = [5.2,4.2,4.85,6.35]
-const COLORS = [Color("46ebd0"),Color("ffc352"),Color("ab96ff"),Color("71caff")]
-const NAMES = ["Вега","Бастион","Иней","Эхо"]
 
 var handoff := 0.0
 var origin := Vector3.ZERO
@@ -36,6 +32,14 @@ var active
 var driver := preload("res://combat/player.gd").new()
 var enemies := 8
 var finished := false
+var paused := false
+var retreated := false
+var result_recorded := false
+var mission_result = null
+var result_summary := ""
+var squad_kills := 0
+var elapsed := 0.0
+var retreat_hinted := false
 var menu := false
 var pending := -1
 var block_fire := false
@@ -53,28 +57,37 @@ func _ready():
 	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	add_child(Arena.new())
 	add_child(mission)
-	for i in range(Arena.SPAWNS.size()):
+	# Состав отряда задаёт кампания: погибли и раненые не «воскресают» через перезапуск сцены.
+	if "--smoke" in OS.get_cmdline_user_args():
+		Campaign.reset_campaign()
+	var deployed: Array = Campaign.deployed_squad()
+	for i in range(deployed.size()):
+		var profile: Resource = deployed[i]
 		var u = Fighter.instantiate()
 		add_child(u)
 		units.append(u)
 		u.position = Arena.SPAWNS[i]
-		if i < 4:
-			squad.append(u)
-			u.role = ROLES[i]
-			u.max_hp = HEALTH[i]
-			u.hp = u.max_hp
-			u.speed = SPEED[i]
-			u.accent = COLORS[i]
-			var tag := Label3D.new()
-			tag.text = "◇  "+NAMES[i]
-			tag.modulate = u.accent
-			prepare_label(tag)
-			hold_labels.append(tag)
-			u.setup(self,i,NAMES[i],0,GEAR[i])
-		else:
-			u.setup(self,i,"Дрон %d" % i,1,RIFLE)
-			u.rotation.y = PI
-			u.bot.configure_patrol(u.position,i-4)
+		squad.append(u)
+		u.profile = profile
+		u.role = profile.role
+		u.max_hp = profile.max_hp
+		u.hp = profile.deployment_hp()
+		u.speed = profile.speed
+		u.accent = profile.accent
+		var tag := Label3D.new()
+		tag.text = "◇  "+profile.display_name
+		tag.modulate = u.accent
+		prepare_label(tag)
+		hold_labels.append(tag)
+		u.setup(self,i,profile.display_name,0,profile.weapon_res)
+	for j in range(enemies):
+		var foe = Fighter.instantiate()
+		add_child(foe)
+		units.append(foe)
+		foe.position = Arena.SPAWNS[4+j]
+		foe.setup(self,4+j,"Дрон %d" % (4+j),1,RIFLE)
+		foe.rotation.y = PI
+		foe.bot.configure_patrol(foe.position,j)
 	select_unit(squad[0])
 	add_child(marker)
 	for i in range(12):
@@ -124,7 +137,7 @@ func end_attack(u):
 	notice_time = 1.4
 
 func select_unit(u):
-	if !u.alive or active == u or finished:
+	if !u.alive or active == u or finished or paused:
 		return
 	if active:
 		origin = active.position
@@ -141,6 +154,8 @@ func select_unit(u):
 
 func casualty(unit):
 	recipients.erase(unit)
+	if unit.profile != null:
+		unit.profile.status = Profile.STATUS_DEAD
 	if unit.faction:
 		enemies -= 1
 		var survivors := []
@@ -161,6 +176,59 @@ func casualty(unit):
 		finished = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+func set_paused(value: bool):
+	if finished:
+		return
+	paused = value
+	if paused:
+		menu = false
+		pending = -1
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		block_fire = true
+
+func retreat():
+	if finished or paused or !mission.can_retreat():
+		return
+	retreated = true
+	finished = true
+	paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	notice = "Отступление к точке эвакуации"
+	notice_time = 2.0
+
+# Один раз за бой: собираем MissionResult и отдаём его кампании (деньги, раны, пополнение, сейв).
+func finalize_result():
+	if result_recorded:
+		return
+	result_recorded = true
+	paused = false
+	var result = MissionResult.new()
+	if mission.won:
+		result.outcome = MissionResult.OUTCOME_VICTORY
+	elif retreated:
+		result.outcome = MissionResult.OUTCOME_RETREAT
+	else:
+		result.outcome = MissionResult.OUTCOME_DEFEAT
+	result.enemies_killed = squad_kills
+	result.duration = elapsed
+	for member in squad:
+		var stable_id: String = member.profile.stable_id if member.profile != null else member.uid
+		result.participant_ids.append(stable_id)
+		result.shots_by_id[stable_id] = member.shots_fired
+		if !member.alive:
+			result.squad_lost.append(stable_id)
+		elif member.profile != null and member.hp <= member.max_hp * 0.3:
+			result.squad_wounded.append(stable_id)
+			member.profile.status = Profile.STATUS_WOUNDED
+		elif member.profile != null:
+			member.profile.status = Profile.STATUS_FIT
+	var reward: int = Campaign.record_result(result)
+	mission_result = result
+	var headline := "Победа" if result.is_victory() else ("Отступление" if retreated else "Отряд погиб")
+	result_summary = "%s · Врагов уничтожено: %d · Награда: %d кр. · Казна: %d кр." % [headline, result.enemies_killed, reward, Campaign.credits]
+
 func choose_group(include_active: bool):
 	recipients.clear()
 	for member in squad:
@@ -179,13 +247,20 @@ func _input(event):
 				get_tree().reload_current_scene()
 			return
 		if key == KEY_ESCAPE:
-			pending = -1
-			menu = false
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			if paused:
+				set_paused(false)
+			elif finished:
+				pending = -1
+				menu = false
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			else:
+				set_paused(true)
 			return
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return
-		if key == KEY_E and !menu and pending < 0:
+		if key == KEY_T and !menu and pending < 0:
+			retreat()
+		elif key == KEY_E and !menu and pending < 0:
 			mission.interact()
 		elif key == KEY_Q:
 			menu = !menu and pending == -1
@@ -196,6 +271,8 @@ func _input(event):
 			choose_group(true)
 		elif key >= KEY_1 and key <= KEY_4:
 			var idx: int = key-KEY_1
+			if idx >= squad.size():
+				return
 			if menu and event.shift_pressed:
 				var member = squad[idx]
 				if member in recipients:
@@ -219,6 +296,8 @@ func _input(event):
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if !event.pressed:
 			block_fire = false
+		elif paused:
+			set_paused(false)
 		elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			block_fire = true
@@ -266,6 +345,8 @@ func issue(order: int, point := Vector3.ZERO, target = null):
 	notice_time = 1.6
 
 func _process(dt):
+	if finished and !result_recorded:
+		finalize_result()
 	notice_time -= dt
 	handoff = maxf(0,handoff-dt)
 	speech_time -= dt
@@ -281,9 +362,16 @@ func _process(dt):
 			tag.position = member.destination + Vector3.UP*2.15
 
 func _physics_process(dt):
-	if finished:
+	if finished or paused:
 		return
+	elapsed += dt
 	mission.tick(dt)
+	if mission.can_retreat() and !retreat_hinted:
+		retreat_hinted = true
+		notice = "[ T ]  Отступить с имеющимися бойцами"
+		notice_time = 2.5
+	elif !mission.can_retreat():
+		retreat_hinted = false
 	formation_timer -= dt
 	if !navigation_ready:
 		var map: RID = active.agent.get_navigation_map()
@@ -395,6 +483,14 @@ func smoke_test():
 	assert(units[10].bot.state == units[10].bot.State.PATROL)
 	assert(units[10].position.distance_to(patrol_start)>0.6)
 	print("SMOKE OK / 8 camera shots, orders, spacing, guard return, patrol")
+	# Real pause: fighters, AI and mission freeze until resumed.
+	set_paused(true)
+	var frozen: Vector3 = active.position
+	for i in range(6):
+		await get_tree().physics_frame
+	assert(paused and active.position == frozen)
+	set_paused(false)
+	assert(!paused)
 	issue(first.Order.FOLLOW)
 	first.hp = 73
 	first.ammo -= 2
@@ -440,12 +536,18 @@ func smoke_test():
 	patrol.position = mission.PANEL
 	mission.tick(2.1)
 	assert(mission.alarm)
+	# A direct hit alerts the victim even if the shooter was never seen.
+	patrol.bot.reset()
+	patrol.take_damage(1,active)
+	assert(patrol.bot.recognition>=1 and patrol.bot.memory>0)
 	for enemy in units.slice(4):
 		enemy.take_damage(999)
 	assert(enemies==0 and !finished)
 	mission.alarm = false
 	for member in squad:
 		member.position = Vector3(7,0,10)
+	active.position = mission.EXIT
+	assert(mission.can_retreat())
 	active.position = mission.TERMINAL
 	mission.interact()
 	assert(mission.alarm and mission.phase==mission.Phase.DEFEND)
@@ -459,5 +561,12 @@ func smoke_test():
 	active.position = mission.EXIT
 	mission.tick(0.1)
 	assert(finished and mission.won)
-	print("SMOKE OK / detection, noise, local report, alarm panel, hold, extraction")
+	# Campaign result: dead stay dead, a replacement is recruited, reward is paid.
+	finalize_result()
+	assert(result_recorded and mission_result != null and mission_result.is_victory())
+	assert("vega" in mission_result.squad_lost)
+	var vega = Campaign.profile_by_id("vega")
+	assert(vega != null and vega.status == Profile.STATUS_DEAD)
+	assert(Campaign.deployable().size() >= 4)
+	print("SMOKE OK / detection, noise, local report, alarm panel, hold, extraction, campaign result")
 	get_tree().quit()

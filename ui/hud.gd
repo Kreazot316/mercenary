@@ -37,7 +37,7 @@ func _draw():
 	label_at(40,50,"07   /   УЗЕЛ СВЯЗИ",17,MINT)
 	panel(size.x-202,24,176,39)
 	label_at(size.x-185,50,"ПРОТИВНИКИ   %02d" % game.enemies,16,RED)
-	for i in range(4):
+	for i in range(game.squad.size()):
 		var member = game.squad[i]
 		var y := 72+62*i
 		var hue: Color = member.accent if member.alive else RED
@@ -93,8 +93,14 @@ func _draw():
 	if game.finished:
 		panel(0,0,size.x,size.y,INK)
 		center(c.y-42,"07    /    УЗЕЛ СВЯЗИ",18,MUTED)
-		center(c.y+18,"ПОБЕДА" if game.mission.won else "ОТРЯД ПОГИБ",46,MINT if game.mission.won else RED)
-		center(c.y+75,"Enter   /   Начать заново")
+		var headline := "ПОБЕДА" if game.mission.won else ("ОТСТУПЛЕНИЕ" if game.retreated else "ОТРЯД ПОГИБ")
+		center(c.y+18,headline,46,MINT if game.mission.won else RED)
+		if game.result_summary != "":
+			center(c.y+52,game.result_summary,16,MUTED)
+		center(c.y+82,"Enter   /   Следующая операция")
+	elif game.paused:
+		center(c.y-62,"ПАУЗА",28,MINT)
+		center(c.y-30,"Esc    /     ЛКМ   —   продолжить",18)
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		center(c.y-62,"ЛКМ   /   Вернуться в бой",22)
 	elif game.menu:
@@ -102,7 +108,7 @@ func _draw():
 		center(c.y-133,"ПРИКАЗ   /   ВЫБРАНО %d" % game.recipients.size(),20,MINT)
 		label_at(c.x-280,c.y-96,"ПОЛУЧАТЕЛИ",14,MUTED)
 		label_at(c.x+12,c.y-96,"КОМАНДА",14,MUTED)
-		for i in range(4):
+		for i in range(game.squad.size()):
 			var member = game.squad[i]
 			var y := c.y-57+i*39
 			var selected: bool = member in game.recipients
@@ -113,6 +119,8 @@ func _draw():
 			if !member.alive:
 				suffix = " · ПОГИБ"
 			label_at(c.x-280,y,"%s  Shift+%d   %s%s" % [check,i+1,member.callsign,suffix],16,member.accent if selected else MUTED)
+		for i in range(4):
+			var y := c.y-57+i*39
 			label_at(c.x+12,y,"%d    %s" % [i+1,["Следовать за мной","Удерживать позицию","Перейти к точке","Атаковать противника"][i]],17,Color.WHITE if !game.recipients.is_empty() else MUTED)
 		label_at(c.x-280,c.y+106,"0    Весь отряд",17,MINT)
 		center(c.y+146,"Выберите получателей" if game.recipients.is_empty() else "Q   /   Закрыть",15,MUTED)
@@ -137,6 +145,7 @@ func objective(u, c: Vector2):
 	label_at(x+15,128,"До цели   %.1f м" % distance,16)
 	var status := "ОБЩАЯ ТРЕВОГА" if m.alarm else ("ЛОКАЛЬНАЯ ТРЕВОГА" if m.local or m.runner else "ТИХО")
 	label_at(x+15,155,status,15,RED if m.alarm else MUTED)
+	label_at(x+262,155,"%d кр." % Campaign.credits,15,MINT)
 	if m.phase==m.Phase.DEFEND:
 		panel(x,174,356*m.progress/B.TERMINAL_TIME,5,MINT)
 	if m.runner:

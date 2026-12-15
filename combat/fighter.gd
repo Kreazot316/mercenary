@@ -7,6 +7,9 @@ enum Order { FOLLOW, HOLD, MOVE, ATTACK }
 const ORDERS = ["Следовать", "Удерживать", "Перейти", "Атаковать"]
 
 var uid: String
+# Постоянный профиль из кампании (MercenaryProfile) у наёмников игрока; null у врагов.
+var profile = null
+var shots_fired := 0
 var callsign: String
 var role := ""
 var accent := Color("ff4434")
@@ -87,7 +90,7 @@ func possess(driver: RefCounted):
 		camera.make_current()
 
 func _physics_process(dt):
-	if !alive or battle.finished:
+	if !alive or battle.finished or battle.paused:
 		return
 	speech_delay -= dt
 	recovery_delay -= dt
@@ -161,6 +164,7 @@ func fire(direction := Vector3.FORWARD, error := 0.0) -> bool:
 		return false
 	battle.mission.noise(self)
 	ammo -= 1
+	shots_fired += 1
 	cooldown = 1.0/weapon.rounds_per_second
 	kick = 1
 	var radius := tan(deg_to_rad(spread_degrees()+error))*sqrt(randf())
@@ -181,13 +185,13 @@ func fire(direction := Vector3.FORWARD, error := 0.0) -> bool:
 		var victim = hit.collider
 		if victim is CharacterBody3D and victim.faction != faction:
 			confirm = 0.13
-			victim.take_damage(weapon.damage)
+			victim.take_damage(weapon.damage,self)
 	if controller != bot:
 		eyes.rotation.x = minf(1.48,eyes.rotation.x+deg_to_rad(weapon.kick_deg)*(0.55 if aiming else 1.0))
 	battle.effect(muzzle(),end,!hit.is_empty())
 	return true
 
-func take_damage(amount: int):
+func take_damage(amount: int, source = null):
 	if !alive:
 		return
 	var critical := max_hp*0.3
@@ -196,9 +200,17 @@ func take_damage(amount: int):
 	if was_stable and hp > 0 and hp <= critical:
 		battle.say(self,"Тяжело ранен! Прикройте!",true)
 	hurt = 0.32
+	if source != null and source != self and source.faction != faction:
+		# Сразу известно направление обстрела: память боя и (для врагов) локальная тревога.
+		bot.alert_damage(self,source)
 	if hp == 0:
 		alive = false
 		collision_layer = 0
 		$Collider.set_deferred("disabled",true)
 		hide()
+		if source != null and source.faction != faction:
+			if source.profile != null:
+				source.profile.kills += 1
+			if faction == 1 and source.faction == 0:
+				battle.squad_kills += 1
 		battle.casualty(self)

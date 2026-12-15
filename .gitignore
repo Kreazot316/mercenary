@@ -1,0 +1,16 @@
+# Godot 4 — служебные каталоги и кэши импорта
+.godot/
+.import/
+export.cfg
+export_presets.cfg
+*.tmp
+
+# Редактор / ОС
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Логи и локальные проверки
+*.log
+__pycache__/

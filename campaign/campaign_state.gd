@@ -1,0 +1,146 @@
+extends Node
+
+## Состояние компании между операциями (autoload `Campaign`).
+## Держит ростер постоянных наёмников, деньги и счётчик выходов; применяет
+## MissionResult после боя и (кроме smoke-прогонов) сохраняет всё в user://.
+## Переживает перезагрузку сцены боя, поэтому потери не «перематываются» через Enter.
+
+const Profile = preload("res://combat/mercenary.gd")
+const Roster = preload("res://combat/roster.gd")
+const MissionResult = preload("res://combat/mission_result.gd")
+const SAVE_PATH := "user://campaign.cfg"
+const SQUAD_SIZE := 4
+const MAX_ROSTER := 8
+const START_CREDITS := 500
+const REWARD_VICTORY := 800
+const REWARD_RETREAT := 200
+const HEAL_COST := 150
+
+const WEAPONS_BY_PATH := {
+	"res://combat/rifle.tres": preload("res://combat/rifle.tres"),
+	"res://combat/heavy.tres": preload("res://combat/heavy.tres"),
+	"res://combat/long.tres": preload("res://combat/long.tres"),
+	"res://combat/light.tres": preload("res://combat/light.tres"),
+}
+
+var roster: Array = []
+var credits: int = START_CREDITS
+var missions_done: int = 0
+var next_recruit: int = 1
+var _smoke: bool = false
+
+func _ready() -> void:
+	_smoke = "--smoke" in OS.get_cmdline_user_args()
+	if _smoke or not FileAccess.file_exists(SAVE_PATH) or not load_campaign():
+		reset_campaign()
+
+func reset_campaign() -> void:
+	roster = Roster.default_roster()
+	credits = START_CREDITS
+	missions_done = 0
+	next_recruit = 1
+
+func profile_by_id(stable_id: String) -> Resource:
+	for p in roster:
+		if p.stable_id == stable_id:
+			return p
+	return null
+
+func deployable() -> Array:
+	var alive: Array = []
+	for p in roster:
+		if p.is_deployable():
+			alive.append(p)
+	return alive
+
+## Отряд на операцию: первые SQUAD_SIZE дееспособных. Если дееспособных нет —
+## компания фактически уничтожена, начинаем с чистого листа.
+func deployed_squad() -> Array:
+	var ready: Array = deployable()
+	if ready.is_empty():
+		reset_campaign()
+		ready = deployable()
+	return ready.slice(0, mini(SQUAD_SIZE, ready.size()))
+
+## Применить итог боя к ростеру. Возвращает выплаченную награду.
+func record_result(result: Resource) -> int:
+	missions_done += 1
+	var reward: int = 0
+	if result.outcome == MissionResult.OUTCOME_VICTORY:
+		reward = REWARD_VICTORY
+	elif result.outcome == MissionResult.OUTCOME_RETREAT:
+		reward = REWARD_RETREAT
+	result.reward = reward
+	credits += reward
+	for stable_id in result.participant_ids:
+		var p: Resource = profile_by_id(stable_id)
+		if p == null:
+			continue
+		p.missions += 1
+		p.experience += int(result.shots_by_id.get(stable_id, 0)) / 10
+		if stable_id in result.squad_lost:
+			p.status = Profile.STATUS_DEAD
+		elif stable_id in result.squad_wounded:
+			# Лечение между операциями стоит денег; без денег ранение остаётся.
+			if credits >= HEAL_COST:
+				credits -= HEAL_COST
+				p.status = Profile.STATUS_FIT
+			else:
+				p.status = Profile.STATUS_WOUNDED
+	# Пополнение: компания не остаётся без отряда после гибели бойца.
+	while deployable().size() < SQUAD_SIZE and roster.size() < MAX_ROSTER:
+		roster.append(Roster.replacement(next_recruit))
+		next_recruit += 1
+	if not _smoke:
+		save_campaign()
+	return reward
+
+func save_campaign() -> bool:
+	var cfg := ConfigFile.new()
+	cfg.set_value("campaign", "credits", credits)
+	cfg.set_value("campaign", "missions_done", missions_done)
+	cfg.set_value("campaign", "next_recruit", next_recruit)
+	for i in range(roster.size()):
+		var p: Resource = roster[i]
+		var section := "profile_%d" % i
+		cfg.set_value(section, "stable_id", p.stable_id)
+		cfg.set_value(section, "display_name", p.display_name)
+		cfg.set_value(section, "role", p.role)
+		cfg.set_value(section, "accent", [p.accent.r, p.accent.g, p.accent.b, p.accent.a])
+		cfg.set_value(section, "max_hp", p.max_hp)
+		cfg.set_value(section, "speed", p.speed)
+		cfg.set_value(section, "weapon_path", p.weapon_path)
+		cfg.set_value(section, "status", p.status)
+		cfg.set_value(section, "experience", p.experience)
+		cfg.set_value(section, "kills", p.kills)
+		cfg.set_value(section, "missions", p.missions)
+	return cfg.save(SAVE_PATH) == OK
+
+func load_campaign() -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) != OK:
+		return false
+	credits = int(cfg.get_value("campaign", "credits", START_CREDITS))
+	missions_done = int(cfg.get_value("campaign", "missions_done", 0))
+	next_recruit = int(cfg.get_value("campaign", "next_recruit", 1))
+	roster.clear()
+	var i := 0
+	while cfg.has_section("profile_%d" % i):
+		var section := "profile_%d" % i
+		var p = Profile.new()
+		p.stable_id = str(cfg.get_value(section, "stable_id", "unit_%d" % i))
+		p.display_name = str(cfg.get_value(section, "display_name", "?"))
+		p.role = str(cfg.get_value(section, "role", "Штурмовик"))
+		var rgba: Array = cfg.get_value(section, "accent", [1.0, 1.0, 1.0, 1.0])
+		p.accent = Color(rgba[0], rgba[1], rgba[2], rgba[3])
+		p.max_hp = int(cfg.get_value(section, "max_hp", 100))
+		p.speed = float(cfg.get_value(section, "speed", 5.2))
+		p.weapon_path = str(cfg.get_value(section, "weapon_path", "res://combat/rifle.tres"))
+		p.weapon_res = WEAPONS_BY_PATH.get(p.weapon_path, WEAPONS_BY_PATH["res://combat/rifle.tres"])
+		p.status = int(cfg.get_value(section, "status", Profile.STATUS_FIT))
+		p.experience = int(cfg.get_value(section, "experience", 0))
+		p.kills = int(cfg.get_value(section, "kills", 0))
+		p.missions = int(cfg.get_value(section, "missions", 0))
+		roster.append(p)
+		i += 1
+	return not roster.is_empty()

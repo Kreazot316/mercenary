@@ -8,6 +8,13 @@ const RADIO := 10.0
 const HEARING := 11.0
 const MEMORY := 7.0
 const ALLY_SIGHT := 13.0
+# Союзники тоже смотрят сектором (шире вражеского) и замечают не мгновенно.
+const ALLY_FOV := 160.0
+const ALLY_RECOGNITION := 0.30
+# При общей тревоге враги распознают быстрее обычного патруля.
+const ALARM_RECOGNITION := 0.35
+# Как часто бот реально сканирует видимость (в остальных кадрах — кэш).
+const SCAN_INTERVAL := 0.12
 const REACTION := 0.43
 const ALLY_REACTION := 0.72
 const ENEMY_ERROR := 1.65

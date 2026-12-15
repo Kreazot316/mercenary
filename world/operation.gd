@@ -80,6 +80,10 @@ func noise(source):
 			var rough: Vector3 = source.position + Vector3(randf_range(-3,3),0,randf_range(-3,3))
 			other.bot.investigate(rough,3.8)
 
+func can_retreat() -> bool:
+	# Отступить можно, пока кто-то из своих жив да стоит в зоне эвакуации.
+	return phase != Phase.EXTRACT and occupied(EXIT,B.EXIT_RADIUS)
+
 func occupied(point: Vector3, radius: float) -> bool:
 	for member in game.squad:
 		if member.alive and member.position.distance_to(point) <= radius:

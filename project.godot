@@ -15,6 +15,10 @@ run/main_scene="res://battle.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 config/icon="res://icon.svg"
 
+[autoload]
+
+Campaign="*res://campaign/campaign_state.gd"
+
 [display]
 
 window/size/viewport_width=1920

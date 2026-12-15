@@ -25,6 +25,9 @@ var contact_gap := 0.0
 var cover_checked := false
 var patrol_index := 0
 var patrol: Array[Vector3] = []
+# Кэш сканирования видимости: дорогой перебор с рейкастами идёт не каждый кадр.
+var scan_timer := 0.0
+var scanned = null
 
 func configure_patrol(spawn: Vector3, index: int):
 	side = -1.0 if index%2 == 0 else 1.0
@@ -42,10 +45,16 @@ func investigate(point: Vector3, duration: float):
 	memory = duration
 	decision = 0
 
+func scanned_target(u, dt):
+	scan_timer -= dt
+	if scan_timer<=0 or scanned == null or !scanned.alive:
+		scanned = visible_target(u)
+		# Сдвиг фазы по номеру бота: отряды не сканируют все в один кадр.
+		scan_timer = B.SCAN_INTERVAL + float(number % 3) * B.SCAN_INTERVAL / 3.0
+	return scanned if scanned != null and scanned.alive else null
+
 func observe(u, dt):
-	var seen = visible_target(u)
-	if !u.faction:
-		return seen
+	var seen = scanned_target(u, dt)
 	if !seen:
 		recognition = maxf(0,recognition-dt*1.6)
 		if recognition<=0:
@@ -56,13 +65,32 @@ func observe(u, dt):
 		recognition = 0
 	var heading: Vector3 = (seen.position-u.position).normalized()
 	var edge := 1.5 if heading.dot(-u.basis.z)<0.75 else 1.0
-	recognition = minf(1,recognition+dt/(B.RECOGNITION*edge))
+	var base_time := B.RECOGNITION
+	if u.faction:
+		if u.battle.mission.alarm:
+			base_time = B.ALARM_RECOGNITION
+	else:
+		base_time = B.ALLY_RECOGNITION
+	if seen == u.marked:
+		base_time *= 0.5
+	recognition = minf(1,recognition+dt/(base_time*edge))
 	if recognition<1:
 		return null
-	if call_delay<=0:
+	if u.faction and call_delay<=0:
 		u.battle.mission.report(u,seen.position)
 		call_delay = 4
 	return seen
+
+# Прямое попадание: пострадавший сразу знает, откуда прилетело, и зовёт свой отряд.
+func alert_damage(u, source):
+	if source == null or !source.alive:
+		return
+	memory = B.MEMORY if u.faction else 2.4
+	last_seen = source.position
+	candidate = source
+	recognition = 1.0
+	if u.faction:
+		u.battle.mission.report(u,source.position)
 
 func reset():
 	cover_checked = false
@@ -74,6 +102,10 @@ func reset():
 	repath = 0
 	burst = 0
 	state = State.ORDER
+	candidate = null
+	recognition = 0
+	scanned = null
+	scan_timer = 0
 
 func visible_target(u):
 	var nearest = null
@@ -85,9 +117,10 @@ func visible_target(u):
 		var priority: bool = other == u.marked
 		if d > (45.0 if priority else distance):
 			continue
-		if u.faction and d>1.3:
+		if d>1.3:
 			var heading: Vector3 = (other.position-u.position).normalized()
-			if heading.dot(-u.basis.z)<cos(deg_to_rad(B.FOV/2)):
+			var fov_half := deg_to_rad((B.FOV if u.faction else B.ALLY_FOV)/2)
+			if heading.dot(-u.basis.z)<cos(fov_half):
 				continue
 		var hit: Dictionary = u.trace(other.eyes.global_position)
 		if hit.get("collider") == other:
