@@ -13,6 +13,7 @@ const MissionResult = preload("res://combat/mission_result.gd")
 const InputActions = preload("res://combat/input_actions.gd")
 const Factions = preload("res://combat/factions.gd")
 const Civilian = preload("res://combat/civilian.gd")
+const Drone = preload("res://world/drone.gd")
 const WorldMap = preload("res://campaign/world_map.gd")
 const RIFLE = preload("res://combat/rifle.tres")
 
@@ -45,6 +46,7 @@ var result_summary := ""
 var squad_kills := 0
 var elapsed := 0.0
 var retreat_hinted := false
+var drone = null
 var menu := false
 var pending := -1
 var block_fire := false
@@ -108,6 +110,13 @@ func _ready():
 		civ.controller = Civilian.new()
 		civ.controller.home = civ.position
 		civ.rotation.y = PI
+	# Дрон-разведчик принадлежит Эхо; если разведчика в отряде нет — дрона нет.
+	for member in squad:
+		if member.role == "Разведчик":
+			drone = Drone.new()
+			add_child(drone)
+			drone.setup(self,member)
+			break
 	select_unit(squad[0])
 	add_child(marker)
 	for i in range(12):
@@ -612,6 +621,10 @@ func smoke_test():
 	squad[1].position = patrol.position + Vector3(0,0,10)
 	squad[1].rotation.y = 0
 	assert(squad[1].bot.visible_target(squad[1]) == patrol)
+	patrol.sensor_mark_until = -1.0
+	drone.global_position = patrol.position + Vector3(0,4,0)
+	drone.scan()
+	assert(patrol.sensor_mark_until > elapsed)
 	patrol.sensor_mark_until = -1.0
 	for enemy in units.slice(4):
 		enemy.take_damage(999)

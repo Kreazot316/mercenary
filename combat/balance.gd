@@ -31,6 +31,10 @@ const USE_RADIUS := 2.4
 const DEFENSE_RADIUS := 5.0
 const EXIT_RADIUS := 2.8
 const PANEL_TIME := 2.0
+# Дрон-разведчик Эхо: радиус подсветки, длительность метки, период сканирования.
+const DRONE_SIGHT := 20.0
+const DRONE_MARK_TIME := 3.0
+const DRONE_SCAN := 0.4
 # Без сознания: таймер кровопотери и стабилизация товарищем рядом.
 const DOWNED_TIME := 60.0
 const STABILIZE_RADIUS := 2.2
